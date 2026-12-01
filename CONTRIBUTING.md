@@ -34,11 +34,25 @@ A maintainer reviews each pull request. CI must pass before merge.
 | `backend` | `./mvnw verify` in `backend` (Docker must run) |
 | `frontend` | `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` in `frontend` |
 | User flows | `npm run test:e2e -- --project=desktop <file>` for the flows you changed |
-| Database schema | A new Flyway migration; never edit one that is already on `main` |
+| Database schema | A new Flyway migration; never edit or delete one that is already on `main`. Mark a migration that the previous version cannot run with on its first line (below) |
 | `deploy`, `docs` | Check that commands and links still work; `bash deploy/tests/deploy-test.sh` and `bash deploy/tests/auto-deploy-test.sh` (Linux) |
 
 Do not weaken a test, a validation or a security setting to get a green result. If you think a check is wrong, say so
 in the pull request.
+
+### Migrations
+
+Merging into `main` deploys to production, and a deployment can be rolled back only to an image that still works on the
+new schema. Prefer backward-compatible migrations: add first, remove in a later release
+([expand, then contract](docs/operations/deploy.md#migrations-that-keep-a-rollback-possible)). When a migration cannot
+be undone that way (it drops or renames something the previous version uses), start the file with a line that says so:
+
+```sql
+-- irreversible: drops time_entries.legacy_note, which the previous version still reads
+```
+
+Such a commit is not deployed by itself: it waits until the owner deploys it by hand
+([deploy](docs/operations/deploy.md#migrations-that-cannot-be-undone)). Say so in the pull request too.
 
 ## Commit messages
 

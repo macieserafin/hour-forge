@@ -29,6 +29,8 @@ The optional `monitoring` profile adds Prometheus, Alertmanager and node-exporte
 | `MailNotDelivered` / `MailBacklog` | E-mails failed after all attempts / more than 50 waiting for 30 minutes. |
 | `DeploymentFailed` | The last deployment failed and was rolled back ([deploy](deploy.md)). |
 | `DeploymentWaiting` | A commit of `main` passed CI more than 30 minutes ago and is still not deployed. |
+| `DeploymentNeedsApproval` | A commit waits for you: it adds an irreversible migration, or the deployed commit is not known ([deploy](deploy.md#migrations-that-cannot-be-undone)). |
+| `DeploymentMigrationChanged` | A commit changes or removes a migration that is already deployed; it is never deployed. |
 
 To switch it on:
 

@@ -98,3 +98,35 @@ tests:
             exp_annotations:
               summary: A commit that passed CI has not been deployed for more than 30 minutes.
               description: See "journalctl -u hourforge-auto-deploy" for what it waits for.
+
+  - interval: 1m
+    input_series:
+      # A commit with an irreversible migration waits from t=2m; the owner deploys it at t=5m and the series ends.
+      - series: 'hourforge_deploy_blocked{job="node", sha="abc", reason="irreversible-migration", migrations="V40__drop.sql"}'
+        values: '_ _ 1 1 1'
+      - series: 'hourforge_deploy_blocked{job="node", sha="def", reason="changed-migration", migrations="V12__edit.sql"}'
+        values: '_ _ _ 1 1'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: DeploymentNeedsApproval
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: DeploymentNeedsApproval
+        exp_alerts:
+          - exp_labels: {severity: warning, job: node, sha: abc, reason: irreversible-migration, migrations: V40__drop.sql}
+            exp_annotations:
+              summary: "Commit abc waits for the owner's approval before it is deployed (irreversible-migration V40__drop.sql)."
+              description: >-
+                A migration cannot be undone by going back to the previous image, or the deployed commit is not known.
+                Read the migration, then deploy over the VPN: sudo /opt/hourforge/deploy/deploy.sh abc --allow-irreversible
+                (docs/operations/deploy.md).
+      - eval_time: 3m
+        alertname: DeploymentMigrationChanged
+        exp_alerts:
+          - exp_labels: {severity: critical, job: node, sha: def, reason: changed-migration, migrations: V12__edit.sql}
+            exp_annotations:
+              summary: "Commit def changes or removes migrations that are already deployed: V12__edit.sql."
+              description: It is never deployed. Put the migration back as it was on main and add a new migration instead (docs/operations/deploy.md).
+      - eval_time: 10m
+        alertname: DeploymentNeedsApproval
+        exp_alerts: []

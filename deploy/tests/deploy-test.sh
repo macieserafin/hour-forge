@@ -22,6 +22,13 @@ assert_not_contains() { [[ $1 != *"$2"* ]] || fail "expected output not to conta
 calls() { cat "$FAKE_DIR/calls" 2> /dev/null || true; }
 env_value() { grep -E "^$1=" "$HOURFORGE_ROOT/deploy/.env" | cut -d= -f2-; }
 server_head() { git -C "$HOURFORGE_ROOT" rev-parse HEAD; }
+history() { cat "$DEPLOY_STATE_DIR/history.log" 2> /dev/null || true; }
+
+# Writes a Flyway migration into the dev clone (committed by the next commit).
+migration() {
+    mkdir -p "$dev/backend/src/main/resources/db/migration"
+    printf '%s\n' "$2" > "$dev/backend/src/main/resources/db/migration/$1"
+}
 
 # Commits the dev clone and pushes it to main (or to the branch given as $2); prints the SHA.
 commit() {
@@ -31,7 +38,8 @@ commit() {
     git -C "$dev" rev-parse HEAD
 }
 
-# A fresh world per test: origin with commits C1 and C2 on main, the server checked out at C1 and running it.
+# A fresh world per test: origin with commits C1 and C2 on main, the server checked out at C1 and running it (C1 has
+# one migration).
 setup() {
     current=$1
     echo "test: $current"
@@ -47,6 +55,7 @@ setup() {
     echo 'services: {}' > "$dev/deploy/compose.yaml"
     echo 'site v1' > "$dev/deploy/Caddyfile"
     echo 'scrape v1' > "$dev/deploy/monitoring/prometheus.yml"
+    migration V1__create.sql 'CREATE TABLE t (id int);'
     C1=$(commit "first")
     echo 'site v2' > "$dev/deploy/Caddyfile"
     C2=$(commit "second")
@@ -61,6 +70,7 @@ setup() {
         echo "BACKUP_IMAGE=ghcr.io/example/hourforge-backup:$C1"
     } > "$HOURFORGE_ROOT/deploy/.env"
     chmod 600 "$HOURFORGE_ROOT/deploy/.env"
+    echo "$C1" > "$DEPLOY_STATE_DIR/deployed-sha"
     (cd "$HOURFORGE_ROOT/deploy" && "$fakes/docker" compose up -d)
     rm -f "$FAKE_DIR/calls"
 }
@@ -74,12 +84,15 @@ test_rejects_bad_arguments() {
     setup rejects-bad-arguments
     local before
     before=$(cat "$HOURFORGE_ROOT/deploy/.env")
-    for argument in "" "abc" "${C2^^}" "${C2:0:39}" "${C2}0" "\$(touch $work/pwned)" "$C2 extra" "--help"; do
+    for argument in "" "abc" "${C2^^}" "${C2:0:39}" "${C2}0" "\$(touch $work/pwned)" "$C2 extra" "--help" \
+        "--allow-irreversible" "--allow-irreversible=yes"; do
         deploy "$argument"
         [[ $status -ne 0 ]] || fail "accepted '$argument'"
     done
     deploy "$C2" "$C2"
     [[ $status -ne 0 ]] || fail "accepted two arguments"
+    deploy "$C2" --allow-irreversible --force
+    [[ $status -ne 0 ]] || fail "accepted an unknown option"
     deploy
     [[ $status -ne 0 ]] || fail "accepted no argument"
     [[ ! -e $work/pwned ]] || fail "an argument was executed"
@@ -164,7 +177,7 @@ test_rolls_back_an_unhealthy_version() {
     assert_eq "$(env_value BACKUP_IMAGE)" "ghcr.io/example/hourforge-backup:$C1" "BACKUP_IMAGE"
     assert_eq "$(grep -c BACKEND_IMAGE "$FAKE_DIR/running")" 1 "running images"
     grep -q "$C1" "$FAKE_DIR/running" || fail "the previous images are not running again"
-    [[ ! -e $DEPLOY_STATE_DIR/deployed-sha ]] || fail "state file written for a failed deployment"
+    assert_eq "$(cat "$DEPLOY_STATE_DIR/deployed-sha")" "$C1" "state file after a failed deployment"
     assert_eq "$(calls | grep -c 'force-recreate caddy')" 2 "caddy recreated on deploy and on rollback"
 }
 
@@ -243,6 +256,91 @@ test_restarts_monitoring_when_its_files_change() {
     assert_eq "$status" 0 "exit status"
     assert_contains "$(calls)" "--profile monitoring up -d"
     assert_contains "$(calls)" "force-recreate prometheus"
+}
+
+test_deploys_a_backward_compatible_migration() {
+    setup deploys-a-backward-compatible-migration
+    migration V2__add_column.sql 'ALTER TABLE t ADD COLUMN c int;'
+    local c3
+    c3=$(commit "add a column")
+    deploy "$c3"
+    assert_eq "$status" 0 "exit status"
+    assert_eq "$(server_head)" "$c3" "server checkout"
+}
+
+test_refuses_an_irreversible_migration_without_approval() {
+    setup refuses-an-irreversible-migration-without-approval
+    migration V2__drop_column.sql $'-- irreversible: drops a column the previous version reads\nALTER TABLE t DROP COLUMN c;'
+    local c3
+    c3=$(commit "drop a column")
+    deploy "$c3"
+    [[ $status -ne 0 ]] || fail "deployed an irreversible migration without --allow-irreversible"
+    assert_contains "$output" "V2__drop_column.sql"
+    assert_contains "$output" "--allow-irreversible"
+    assert_eq "$(server_head)" "$C1" "server checkout"
+    assert_eq "$(calls)" "" "docker or curl calls"
+    assert_eq "$(history)" "" "history"
+}
+
+test_deploys_an_irreversible_migration_with_approval() {
+    setup deploys-an-irreversible-migration-with-approval
+    # Windows line endings in the file do not hide the mark.
+    migration V2__drop_column.sql $'-- irreversible: drops a column\r\nALTER TABLE t DROP COLUMN c;\r'
+    local c3
+    c3=$(commit "drop a column")
+    deploy --allow-irreversible "$c3"
+    assert_eq "$status" 0 "exit status"
+    assert_eq "$(server_head)" "$c3" "server checkout"
+    assert_eq "$(cat "$DEPLOY_STATE_DIR/deployed-sha")" "$c3" "state file"
+    assert_contains "$output" "backup snapshot 4f3e2d1c was taken just before V2__drop_column.sql"
+    assert_contains "$(history)" "deployed $c3 4f3e2d1c"
+    deploy "$c3"
+    assert_eq "$status" 0 "the same commit again"
+    # Going back is not stopped: the migration stays applied, as docs/operations/rollback.md says.
+    deploy "$C1"
+    assert_eq "$status" 0 "going back without the flag"
+    assert_eq "$(server_head)" "$C1" "server checkout after going back"
+}
+
+test_refuses_a_changed_migration_that_was_deployed() {
+    setup refuses-a-changed-migration-that-was-deployed
+    migration V1__create.sql 'CREATE TABLE t (id bigint);'
+    local c3
+    c3=$(commit "edit the first migration")
+    deploy "$c3" --allow-irreversible
+    [[ $status -ne 0 ]] || fail "deployed a changed migration"
+    assert_contains "$output" "V1__create.sql"
+    assert_contains "$output" "already deployed"
+    assert_eq "$(server_head)" "$C1" "server checkout"
+    assert_eq "$(calls)" "" "docker or curl calls"
+    rm "$dev/backend/src/main/resources/db/migration/V1__create.sql"
+    c3=$(commit "remove the first migration")
+    deploy "$c3" --allow-irreversible
+    [[ $status -ne 0 ]] || fail "deployed a removed migration"
+    assert_contains "$output" "V1__create.sql"
+}
+
+test_needs_approval_without_the_deployed_commit() {
+    setup needs-approval-without-the-deployed-commit
+    rm "$DEPLOY_STATE_DIR/deployed-sha"
+    deploy "$C2"
+    [[ $status -ne 0 ]] || fail "deployed without knowing the deployed commit"
+    assert_contains "$output" "deployed commit is not known"
+    assert_eq "$(calls)" "" "docker or curl calls"
+    deploy "$C2" --allow-irreversible
+    assert_eq "$status" 0 "with --allow-irreversible"
+    assert_eq "$(cat "$DEPLOY_STATE_DIR/deployed-sha")" "$C2" "state file"
+}
+
+test_stops_when_an_approved_backup_has_no_snapshot() {
+    setup stops-when-an-approved-backup-has-no-snapshot
+    touch "$FAKE_DIR/backup-without-snapshot"
+    rm "$DEPLOY_STATE_DIR/deployed-sha"
+    deploy "$C2" --allow-irreversible
+    [[ $status -ne 0 ]] || fail "ran an approved migration without a snapshot ID"
+    assert_contains "$output" "no snapshot ID"
+    assert_eq "$(server_head)" "$C1" "server checkout"
+    assert_not_contains "$(calls)" "pull"
 }
 
 for test in $(declare -F | awk '{print $3}' | grep '^test_'); do

@@ -4,12 +4,16 @@
 #   sudo /opt/hourforge/deploy/auto-deploy.sh
 # Nothing is deployed unless the switch file exists (default /etc/hourforge/auto-deploy.enabled). Every commit is tried
 # once: a commit that deploy.sh has already recorded in history.log (deployed, failed or interrupted) is left alone, so
-# a failed deployment is not repeated and a rollback made by hand stays.
+# a failed deployment is not repeated and a rollback made by hand stays. A commit whose migrations need the owner's
+# approval (migration-gate.sh) is not deployed: it waits in the state file "gate" and the metric
+# hourforge_deploy_blocked until the owner deploys it by hand with deploy.sh --allow-irreversible.
 # Settings (environment): HOURFORGE_ROOT, DEPLOY_STATE_DIR and DEPLOY_REGISTRY as in deploy.sh, DEPLOY_METRICS_DIR
 # (default /var/lib/hourforge-metrics, read by node-exporter), DEPLOY_GITHUB_REPOSITORY (default
 # macieserafin/hour-forge), AUTO_DEPLOY_SWITCH, AUTO_DEPLOY_SCRIPT (default deploy.sh next to this file).
 # Needs git, curl, jq and docker. Details: docs/operations/deploy.md.
 set -euo pipefail
+# shellcheck source=deploy/migration-gate.sh
+source "$(dirname "${BASH_SOURCE[0]}")/migration-gate.sh"
 
 log() { printf '%s auto-deploy: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
 
@@ -57,13 +61,20 @@ images_published() {
 # Everything the alerts need, rewritten after every run, so a deployment made by hand shows up too.
 # shellcheck disable=SC2329
 write_metrics() {
-    local deployed last_status failed=0 pending=0 since waiting_sha tmp
+    local deployed last_status failed=0 pending=0 since waiting_sha tmp gate_sha reason migrations blocked=""
     deployed=$(read_state deployed-sha)
     last_status=$(tail -n 1 "$state_dir/history.log" 2> /dev/null | awk '{print $2}' || true)
     if [[ -n $last_status && $last_status != deployed ]]; then failed=1; fi
     if [[ -e $switch ]]; then
         read -r waiting_sha since <<< "$(read_state pending)" || true
         if [[ -n ${waiting_sha:-} && $waiting_sha == "$sha" ]] && ! in_history "$sha"; then pending=$since; fi
+        # A commit stopped by the migration check waits for the owner, which its own alert reports.
+        read -r gate_sha reason migrations <<< "$(read_state gate)" || true
+        if [[ -n ${gate_sha:-} && $gate_sha != "$deployed" ]] && ! in_history "$gate_sha"; then
+            migrations=$(tr -cd 'A-Za-z0-9_. -' <<< "${migrations:-}")
+            blocked="hourforge_deploy_blocked{sha=\"$gate_sha\",reason=\"$reason\",migrations=\"$migrations\"} 1"
+            if [[ $gate_sha == "${waiting_sha:-}" ]]; then pending=0; fi
+        fi
     fi
     (umask 022 && mkdir -p "$metrics_dir") || return 1
     tmp=$(mktemp "$metrics_dir/.deploy.prom.XXXXXX") || return 1
@@ -82,6 +93,9 @@ write_metrics() {
         echo "# HELP hourforge_deploy_pending_since_timestamp_seconds Since when a green commit waits to be deployed, or 0."
         echo "# TYPE hourforge_deploy_pending_since_timestamp_seconds gauge"
         echo "hourforge_deploy_pending_since_timestamp_seconds $pending"
+        echo "# HELP hourforge_deploy_blocked 1 for a commit that the migration check stopped (reason and migrations)."
+        echo "# TYPE hourforge_deploy_blocked gauge"
+        if [[ -n $blocked ]]; then echo "$blocked"; fi
     } > "$tmp"
     chmod 644 "$tmp" && mv "$tmp" "$metrics_dir/deploy.prom"
 }
@@ -125,6 +139,23 @@ deploy_newest() {
             ;;
         esac
         write_state pending "$sha $(date +%s)"
+    fi
+
+    local gate=0
+    migration_gate "$(read_state deployed-sha)" "$sha" || gate=$?
+    if ((gate == 0)); then
+        rm -f "$state_dir/gate"
+    elif [[ $gate_reason == git-failed ]]; then
+        log "ERROR: $gate_message; trying again on the next run"
+        return 1
+    else
+        write_state gate "$sha $gate_reason $gate_migrations"
+        if ((gate == 1)); then
+            log "ERROR: $gate_message. It will not be deployed (docs/operations/deploy.md)"
+        else
+            log "$gate_message. Waiting for the owner: sudo $root/deploy/deploy.sh $sha --allow-irreversible"
+        fi
+        return 0
     fi
 
     if ! images_published "$sha"; then

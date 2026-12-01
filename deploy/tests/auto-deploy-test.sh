@@ -22,6 +22,13 @@ count() { calls | grep -c -- "$1" || true; }
 deploys() { count '^deploy '; }
 queries() { count 'api.github.com'; }
 metric() { grep -E "^$1(\{| )" "$DEPLOY_METRICS_DIR/deploy.prom" 2> /dev/null | awk '{print $NF}'; }
+blocked() { grep -E '^hourforge_deploy_blocked\{' "$DEPLOY_METRICS_DIR/deploy.prom" 2> /dev/null || true; }
+
+# Writes a Flyway migration into the dev clone (committed by the next commit).
+migration() {
+    mkdir -p "$dev/backend/src/main/resources/db/migration"
+    printf '%s\n' "$2" > "$dev/backend/src/main/resources/db/migration/$1"
+}
 
 # Commits the dev clone and pushes it to main; prints the SHA.
 commit() {
@@ -234,6 +241,110 @@ test_does_not_deploy_on_a_broken_answer() {
     run
     assert_eq "$status" 0 "exit status"
     assert_eq "$(deploys)" 0 "deployments"
+}
+
+test_deploys_a_backward_compatible_migration() {
+    setup plain-migration
+    migration V2__add_column.sql 'ALTER TABLE t ADD COLUMN c int;'
+    local c3
+    c3=$(commit "add a column")
+    ci "$c3" completed success
+    run
+    assert_eq "$status" 0 "exit status"
+    assert_contains "$(calls)" "deploy $c3"
+    assert_eq "$(blocked)" "" "blocked metric"
+}
+
+test_waits_for_approval_of_an_irreversible_migration() {
+    setup irreversible-migration
+    migration V2__drop_column.sql $'-- irreversible: drops a column the previous version reads\nALTER TABLE t DROP COLUMN c;'
+    local c3 c4
+    c3=$(commit "drop a column")
+    ci "$c3" completed success
+    run
+    assert_eq "$status" 0 "exit status"
+    assert_eq "$(deploys)" 0 "deployments"
+    assert_contains "$output" "V2__drop_column.sql"
+    assert_contains "$output" "deploy.sh $c3 --allow-irreversible"
+    assert_eq "$(blocked)" \
+        "hourforge_deploy_blocked{sha=\"$c3\",reason=\"irreversible-migration\",migrations=\"V2__drop_column.sql\"} 1" "blocked metric"
+    assert_eq "$(metric hourforge_deploy_pending_since_timestamp_seconds)" 0 "pending (its own alert reports it)"
+    run
+    assert_eq "$(deploys)" 0 "deployments on the next run"
+    # A newer commit still carries the migration that the deployed commit does not have.
+    c4=$(commit "fourth")
+    ci "$c4" completed success
+    run
+    assert_eq "$(deploys)" 0 "deployments of a newer commit"
+    assert_contains "$(blocked)" "sha=\"$c4\""
+    # The owner deploys it by hand (deploy.sh --allow-irreversible); the alert ends and nothing is deployed again.
+    FAKE_DIR="$FAKE_DIR" DEPLOY_STATE_DIR="$DEPLOY_STATE_DIR" "$fakes/deploy.sh" "$c4" --allow-irreversible
+    : > "$FAKE_DIR/calls"
+    run
+    assert_eq "$(calls)" "" "calls after the approval"
+    assert_eq "$(blocked)" "" "blocked metric after the approval"
+    # Later commits are compared with the one deployed by hand.
+    local c5
+    c5=$(commit "fifth")
+    ci "$c5" completed success
+    run
+    assert_contains "$(calls)" "deploy $c5"
+}
+
+test_refuses_a_changed_migration_that_was_deployed() {
+    setup changed-migration
+    migration V2__add_column.sql 'ALTER TABLE t ADD COLUMN c int;'
+    local c3 c4
+    c3=$(commit "add a column")
+    ci "$c3" completed success
+    run
+    assert_contains "$(calls)" "deploy $c3"
+    migration V2__add_column.sql 'ALTER TABLE t ADD COLUMN c bigint;'
+    c4=$(commit "edit the migration")
+    ci "$c4" completed success
+    run
+    assert_eq "$status" 0 "exit status"
+    assert_eq "$(deploys)" 1 "deployments"
+    assert_contains "$output" "ERROR"
+    assert_contains "$output" "V2__add_column.sql"
+    assert_eq "$(blocked)" \
+        "hourforge_deploy_blocked{sha=\"$c4\",reason=\"changed-migration\",migrations=\"V2__add_column.sql\"} 1" "blocked metric"
+}
+
+test_refuses_a_removed_migration_that_was_deployed() {
+    setup removed-migration
+    migration V2__add_column.sql 'ALTER TABLE t ADD COLUMN c int;'
+    local c3 c4
+    c3=$(commit "add a column")
+    ci "$c3" completed success
+    run
+    rm "$dev/backend/src/main/resources/db/migration/V2__add_column.sql"
+    c4=$(commit "remove the migration")
+    ci "$c4" completed success
+    run
+    assert_eq "$(deploys)" 1 "deployments"
+    assert_contains "$(blocked)" 'reason="changed-migration"'
+}
+
+test_waits_for_approval_without_the_deployed_commit() {
+    setup no-deployed-sha
+    rm "$DEPLOY_STATE_DIR/deployed-sha"
+    ci "$C2" completed success
+    run
+    assert_eq "$status" 0 "exit status"
+    assert_eq "$(deploys)" 0 "deployments"
+    assert_contains "$output" "deployed commit is not known"
+    assert_eq "$(blocked)" \
+        "hourforge_deploy_blocked{sha=\"$C2\",reason=\"deployed-commit-unknown\",migrations=\"\"} 1" "blocked metric"
+}
+
+test_waits_for_approval_when_the_deployed_commit_is_unknown_to_git() {
+    setup deployed-sha-unknown-to-git
+    printf '%040d\n' 0 > "$DEPLOY_STATE_DIR/deployed-sha"
+    ci "$C2" completed success
+    run
+    assert_eq "$(deploys)" 0 "deployments"
+    assert_contains "$(blocked)" 'reason="deployed-commit-unknown"'
 }
 
 test_does_not_deploy_when_git_cannot_fetch() {

@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
 # Deploys one commit of main to this server and rolls the images and files back when the new version does not come up.
-#   sudo /opt/hourforge/deploy/deploy.sh <40-character commit SHA>
+#   sudo /opt/hourforge/deploy/deploy.sh <40-character commit SHA> [--allow-irreversible]
 # Steps (docs/operations/deploy.md): back up the database; switch the repository files (compose.yaml, Caddyfile,
 # monitoring) to the commit and check the Caddyfile; set the three image tags in .env to the commit; pull; start; wait
 # until every service is healthy, runs the new images and the site answers. A rollback restores the previous files and
 # image tags, never the database: the backup snapshot printed here is for docs/operations/rollback.md.
+# Before anything changes, the migrations are compared with the deployed commit (migration-gate.sh): a migration marked
+# as irreversible is deployed only with --allow-irreversible, and a changed migration that was already deployed never.
 # Settings (environment): HOURFORGE_ROOT (the repository, default: the parent of this directory), DEPLOY_STATE_DIR
 # (default /var/lib/hourforge-deploy), DEPLOY_REGISTRY (default ghcr.io/macieserafin), DEPLOY_HEALTH_TIMEOUT (seconds,
 # default 300), DEPLOY_POLL_SECONDS (default 5).
 set -euo pipefail
 
 readonly IMAGE_KEYS=(BACKEND_IMAGE FRONTEND_IMAGE BACKUP_IMAGE)
+# shellcheck source=deploy/migration-gate.sh
+source "$(dirname "${BASH_SOURCE[0]}")/migration-gate.sh"
 
 log() { printf '%s deploy: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
 die() {
@@ -171,11 +175,22 @@ record() {
     printf '%s %s %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$sha" "${snapshot:-none}" >> "$state_dir/history.log"
 }
 
+usage() { die "usage: deploy.sh <40-character commit SHA of main, lowercase> [--allow-irreversible]"; }
+
 main() {
-    if [[ $# -ne 1 || ! $1 =~ ^[0-9a-f]{40}$ ]]; then
-        die "usage: deploy.sh <40-character commit SHA of main, lowercase>"
-    fi
-    sha=$1
+    sha=""
+    allow_irreversible=0
+    local argument
+    for argument in "$@"; do
+        if [[ $argument == --allow-irreversible ]]; then
+            allow_irreversible=1
+        elif [[ -z $sha && $argument =~ ^[0-9a-f]{40}$ ]]; then
+            sha=$argument
+        else
+            usage
+        fi
+    done
+    [[ -n $sha ]] || usage
     root=${HOURFORGE_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}
     deploy_dir="$root/deploy"
     env_file="$deploy_dir/.env"
@@ -209,6 +224,17 @@ main() {
     if [[ -n $(repo_git status --porcelain --untracked-files=no) ]]; then
         die "the repository on this server has local changes (git status); commit them to main or discard them first"
     fi
+    local deployed gate=0
+    deployed=$(cat "$state_dir/deployed-sha" 2> /dev/null || true)
+    migration_gate "$deployed" "$sha" || gate=$?
+    if ((gate == 1)); then
+        die "$gate_message. Nothing was changed (docs/operations/deploy.md)."
+    fi
+    if ((gate == 2 && !allow_irreversible)); then
+        die "$gate_message. Nothing was changed. Read the migration and docs/operations/deploy.md," \
+            "then run again with --allow-irreversible."
+    fi
+    if ((gate == 2)); then log "$gate_message; deploying it as allowed by --allow-irreversible"; fi
     previous_sha=$(repo_git rev-parse HEAD)
     previous_images=()
     local key
@@ -225,6 +251,11 @@ main() {
     fi
     printf '%s\n' "$backup_output"
     snapshot=$(grep -oE 'snapshot [0-9a-f]+ done' <<< "$backup_output" | tail -n 1 | cut -d' ' -f2 || true)
+    if ((gate == 2)); then
+        [[ -n $snapshot ]] || die "the backup printed no snapshot ID; an irreversible migration is not run without one"
+        log "backup snapshot $snapshot was taken just before ${gate_migrations:-the migrations of $sha};" \
+            "to undo them, restore it (docs/operations/rollback.md)"
+    fi
 
     trap 'log "interrupted"; roll_back; record interrupted; exit 130' INT TERM
     if ! apply; then
