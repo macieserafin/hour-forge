@@ -10,15 +10,17 @@ of `main` to GHCR, tagged with the commit SHA.
 
 ## With the deployment script
 
-**Read the release notes** first: a note says when a migration cannot be undone by going back to the previous image
-(see [rollback](rollback.md)). Then deploy the commit, giving its full SHA:
+**Read the release notes** first. Then deploy the commit, giving its full SHA:
 
 ```bash
 sudo /opt/hourforge/deploy/deploy.sh <commit SHA>
 ```
 
 The script takes only a 40-character SHA of a commit on `main`, and refuses to run while another deployment runs or when
-files of the repository on the server were changed by hand. It then:
+files of the repository on the server were changed by hand. It also compares the migrations of the commit with those of
+the deployed one (`/var/lib/hourforge-deploy/deployed-sha`) and, before it changes anything, refuses a commit that
+[adds an irreversible migration](#migrations-that-cannot-be-undone) unless you add `--allow-irreversible`, and refuses
+for good a commit that changes or removes a migration that is already deployed. It then:
 
 1. **Backs up** the database (`docker compose run --rm backup once`) and prints the snapshot ID. If the backup fails,
    nothing changes.
@@ -51,8 +53,14 @@ never connects to the server, so no key, port or secret of the server is on GitH
 - Every commit is tried once. When `deploy.sh` fails (and rolls back), the commit is recorded in `history.log` and not
   tried again: the next newer commit is, or you deploy by hand. A rollback made by hand stays until a newer commit
   arrives.
-- From the moment it is switched on, **merging a pull request into `main` deploys it to production**. The checks in CI
-  and reading the diff before merging are the only gate.
+- A commit whose migrations [need your approval](#migrations-that-cannot-be-undone) is not deployed. It waits, and the
+  alert `DeploymentNeedsApproval` names the commit and the migration. The same happens when the deployed commit is not
+  known (no `deployed-sha`, or a commit the repository on the server does not have): the script waits for you instead of
+  guessing. A commit that changes or removes a migration that is already deployed is never deployed
+  (`DeploymentMigrationChanged`). Every later commit of `main` is compared with the deployed one, so it waits as well
+  until you deploy one by hand.
+- From the moment it is switched on, **merging a pull request into `main` deploys it to production**. The checks in CI,
+  the migration check above and reading the diff before merging are the only gates.
 
 Install it once (as root, repository in `/opt/hourforge`):
 
@@ -73,15 +81,15 @@ sudo rm /etc/hourforge/auto-deploy.enabled      # off: nothing new is deployed, 
 
 What it did and why it waits: `journalctl -u hourforge-auto-deploy`. When a commit changes the unit files, install them
 again with the commands above. The script also writes `/var/lib/hourforge-metrics/deploy.prom` (last successful
-deployment, the deployed commit, a failed deployment, a green commit that waits); with the monitoring profile
-node-exporter reads it and the alerts `DeploymentFailed` and `DeploymentWaiting` send an e-mail
-([monitoring](monitoring.md)).
+deployment, the deployed commit, a failed deployment, a green commit that waits, a commit stopped by the migration
+check); with the monitoring profile node-exporter reads it and the alerts `DeploymentFailed`, `DeploymentWaiting`,
+`DeploymentNeedsApproval` and `DeploymentMigrationChanged` send an e-mail ([monitoring](monitoring.md)).
 
 ## By hand (when the script cannot be used)
 
 Run in `deploy/`:
 
-1. Read the release notes, as above.
+1. Read the release notes and the new migrations, as above.
 2. **Back up now**, so the newest copy is from just before the migration:
 
    ```bash
@@ -106,9 +114,33 @@ Run in `deploy/`:
 ## Migrations that keep a rollback possible
 
 Write schema changes in two releases (expand, then contract): first add new columns or tables that the old version
-ignores, release; remove or rename only in a later release, once no running version needs the old shape. A migration
-that cannot be reversed this way must say so in the release notes. Migrations run in a transaction; avoid statements
-that cannot (for example `CREATE INDEX CONCURRENTLY`) or put them in their own migration.
+ignores, release; remove or rename only in a later release, once no running version needs the old shape. Migrations
+run in a transaction; avoid statements that cannot (for example `CREATE INDEX CONCURRENTLY`) or put them in their own
+migration.
+
+Never edit or delete a migration that is already on `main`: Flyway refuses a changed checksum, and both scripts refuse
+a commit that changes or removes a migration of the deployed commit. Add a new migration instead.
+
+### Migrations that cannot be undone
+
+A migration after which the previous image no longer works (it drops or renames what the previous version uses, or
+changes data so that it cannot be read the old way) is **irreversible**: going back then means restoring the backup.
+Mark it on the **first line** of the file, with the reason:
+
+```sql
+-- irreversible: drops time_entries.legacy_note, which the previous version still reads
+ALTER TABLE time_entries DROP COLUMN legacy_note;
+```
+
+A commit that adds such a migration is not deployed by itself. To deploy it, read the migration, then run over the VPN:
+
+```bash
+sudo /opt/hourforge/deploy/deploy.sh <commit SHA> --allow-irreversible
+```
+
+The script backs up the database first and logs the ID of that snapshot next to the names of the migrations; it is the
+one to restore if you need to go back ([rollback](rollback.md#the-migration-cannot-be-undone)). The same flag deploys a
+commit when the deployed commit is not known. Going back to an older commit never needs the flag.
 
 The API has a 30-second limit per query (`DB_STATEMENT_TIMEOUT_MS`); migrations run with their own account and have no
 such limit.

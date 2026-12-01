@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Fake docker for deploy-test.sh: records every call in $FAKE_DIR/calls and answers from files in $FAKE_DIR.
 #   backup-fails   "compose run backup once" fails
+#   backup-without-snapshot  "compose run backup once" succeeds without printing a snapshot ID
 #   pull-fails     "compose pull" fails
 #   unhealthy      a SHA: containers running an image with it report "unhealthy"
 #   monitoring     the prometheus service is running
@@ -34,6 +35,7 @@ compose)
                 echo "backup: FAILED: pg_dump or restic did not finish" >&2
                 exit 1
             fi
+            if [[ -e $FAKE_DIR/backup-without-snapshot ]]; then exit 0; fi
             echo "2026-01-01T00:00:00Z backup: snapshot 4f3e2d1c done in 1s, dump 42 bytes"
             exit 0
         fi

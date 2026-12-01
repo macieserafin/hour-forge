@@ -25,9 +25,9 @@ snapshot taken before it; continue below only if the previous version does not s
 
 ## The migration cannot be undone
 
-When the release notes say a migration is not backward compatible, or the old version does not start on the new schema
-(Hibernate stops it with "Schema validation" in `docker compose logs backend`), restore the backup taken just before the
-deployment, then start the previous images:
+When a migration is marked `-- irreversible:` ([deploy](deploy.md#migrations-that-cannot-be-undone)), or the old
+version does not start on the new schema (Hibernate stops it with "Schema validation" in `docker compose logs backend`),
+restore the backup taken just before the deployment, then start the previous images:
 
 ```bash
 docker compose stop backend
