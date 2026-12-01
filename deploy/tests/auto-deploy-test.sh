@@ -109,15 +109,47 @@ test_ignores_a_run_of_another_commit() {
     assert_eq "$(deploys)" 0 "deployments"
 }
 
-test_gives_up_on_a_red_commit() {
+test_does_not_deploy_a_red_commit() {
     setup ci-red
     ci "$C2" completed failure
     run
     assert_eq "$status" 0 "exit status"
-    ci "$C2" completed success
+    run
     run
     assert_eq "$(deploys)" 0 "deployments"
-    assert_eq "$(queries)" 1 "API queries"
+    assert_eq "$(queries)" 1 "asks again only after a while"
+    assert_eq "$(metric hourforge_deploy_pending_since_timestamp_seconds)" 0 "pending"
+}
+
+test_deploys_a_red_commit_whose_re_run_passed() {
+    setup ci-re-run
+    ci "$C2" completed failure
+    run
+    ci "$C2" completed success
+    run
+    assert_eq "$(deploys)" 0 "deployments before the next question"
+    # A state file from before the time was stored holds the SHA alone, which counts as asked long ago.
+    echo "$C2" > "$DEPLOY_STATE_DIR/ci-failed-sha"
+    run
+    assert_eq "$status" 0 "exit status"
+    assert_eq "$(queries)" 2 "API queries"
+    assert_contains "$(calls)" "deploy $C2"
+    assert_contains "$output" "re-run"
+}
+
+test_asks_again_about_a_red_commit_after_the_interval() {
+    setup ci-red-recheck
+    export AUTO_DEPLOY_RED_RECHECK_SECONDS=0
+    ci "$C2" completed failure
+    run
+    run
+    assert_eq "$(queries)" 2 "API queries"
+    assert_eq "$(deploys)" 0 "deployments"
+    assert_eq "$(grep -c 'did not pass' <<< "$output")" 0 "the red result is logged once, not on every question"
+    ci "$C2" completed success
+    run
+    assert_eq "$(deploys)" 1 "deployments"
+    unset AUTO_DEPLOY_RED_RECHECK_SECONDS
 }
 
 test_waits_for_the_images() {
