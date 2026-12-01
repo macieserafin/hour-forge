@@ -49,7 +49,9 @@ passed and checks that the three images of the commit are in GHCR. Then it runs 
 never connects to the server, so no key, port or secret of the server is on GitHub.
 
 - Only the newest commit of `main` is deployed; commits merged in between may be skipped.
-- CI still running: it waits and asks again on the next run. CI failed: the commit is never deployed.
+- CI still running: it waits and asks again on the next run. CI failed: the commit is not deployed, but GitHub is
+  asked again every ten minutes while it is the newest commit, so a re-run that passes (for example after a network
+  error in CI) is deployed without a step on the server.
 - Every commit is tried once. When `deploy.sh` fails (and rolls back), the commit is recorded in `history.log` and not
   tried again: the next newer commit is, or you deploy by hand. A rollback made by hand stays until a newer commit
   arrives.

@@ -9,7 +9,8 @@
 # hourforge_deploy_blocked until the owner deploys it by hand with deploy.sh --allow-irreversible.
 # Settings (environment): HOURFORGE_ROOT, DEPLOY_STATE_DIR and DEPLOY_REGISTRY as in deploy.sh, DEPLOY_METRICS_DIR
 # (default /var/lib/hourforge-metrics, read by node-exporter), DEPLOY_GITHUB_REPOSITORY (default
-# macieserafin/hour-forge), AUTO_DEPLOY_SWITCH, AUTO_DEPLOY_SCRIPT (default deploy.sh next to this file).
+# macieserafin/hour-forge), AUTO_DEPLOY_SWITCH, AUTO_DEPLOY_SCRIPT (default deploy.sh next to this file),
+# AUTO_DEPLOY_RED_RECHECK_SECONDS (how often a red commit is asked about again, default 600).
 # Needs git, curl, jq and docker. Details: docs/operations/deploy.md.
 set -euo pipefail
 # shellcheck source=deploy/migration-gate.sh
@@ -115,11 +116,16 @@ deploy_newest() {
         return 0
     fi
     sha=$(repo_git rev-parse origin/main)
-    if [[ $sha == "$(read_state deployed-sha)" || $sha == "$(read_state ci-failed-sha)" ]] || in_history "$sha"; then
+    if [[ $sha == "$(read_state deployed-sha)" ]] || in_history "$sha"; then
         return 0
     fi
 
-    local waiting_sha since result
+    local waiting_sha since result red_sha red_checked
+    # A red commit is asked about again now and then, because a failed CI run can be re-run and pass.
+    read -r red_sha red_checked <<< "$(read_state ci-failed-sha)" || true
+    if [[ ${red_sha:-} == "$sha" && $(($(date +%s) - ${red_checked:-0})) -lt $red_recheck ]]; then
+        return 0
+    fi
     read -r waiting_sha since <<< "$(read_state pending)" || true
     # A commit listed as pending has passed CI already; GitHub is not asked about it again.
     if [[ ${waiting_sha:-} != "$sha" ]]; then
@@ -133,11 +139,14 @@ deploy_newest() {
             return 0
             ;;
         red)
-            write_state ci-failed-sha "$sha"
-            log "CI of $sha did not pass; it will not be deployed"
+            if [[ ${red_sha:-} != "$sha" ]]; then
+                log "CI of $sha did not pass; it is not deployed unless a re-run passes (asked every ${red_recheck}s)"
+            fi
+            write_state ci-failed-sha "$sha $(date +%s)"
             return 0
             ;;
         esac
+        if [[ ${red_sha:-} == "$sha" ]]; then log "a re-run of the CI of $sha passed"; fi
         write_state pending "$sha $(date +%s)"
     fi
 
@@ -184,6 +193,7 @@ main() {
     repository=${DEPLOY_GITHUB_REPOSITORY:-macieserafin/hour-forge}
     switch=${AUTO_DEPLOY_SWITCH:-/etc/hourforge/auto-deploy.enabled}
     deploy_script=${AUTO_DEPLOY_SCRIPT:-$root/deploy/deploy.sh}
+    red_recheck=${AUTO_DEPLOY_RED_RECHECK_SECONDS:-600}
     sha=""
 
     (umask 077 && mkdir -p "$state_dir")
