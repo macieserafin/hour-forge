@@ -12,6 +12,10 @@ The public instance sets `HOURFORGE_SEARCH_INDEXING=on` in `deploy/.env`. Withou
 and serves no sitemap, which is the default for [self-hosted instances](../self-hosting.md#settings). The deployment
 never changes this line, so set it before the first deployment of a version that reads it.
 
+Caddy builds the sitemap and fills in the public HTML URLs using `HOURFORGE_DOMAIN`. The two home pages and the three
+legal documents are listed in the sitemap. Sign-in, account links and application screens return `noindex` even on
+public instances. Run the [search visibility checks](search-visibility.md) after deploying changes to those pages.
+
 ## With the deployment script
 
 **Read the release notes** first. Then deploy the commit, giving its full SHA:
