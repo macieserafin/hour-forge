@@ -66,6 +66,7 @@ people:
 | Setting | Where | Notes |
 |---|---|---|
 | `HOURFORGE_DOMAIN` | `.env` | The public address; `FRONTEND_URL` and sign-in callbacks follow from it. |
+| `HOURFORGE_SEARCH_INDEXING` | `.env` | `on` lets search engines index the public pages and publishes `/sitemap.xml`. Any other value, the default `off`, marks every page `noindex`, for an instance only your team uses. The canonical address of each public page always comes from `HOURFORGE_DOMAIN`. |
 | `DB_PASSWORD`, `MIGRATION_DB_PASSWORD`, `POSTGRES_PASSWORD` | `.env` | Application, migration and administrator accounts of PostgreSQL. |
 | `BACKUP_PASSWORD`, `BACKUP_REPOSITORY` | `.env` | Encryption of the backups and where they go. |
 | `BACKEND_MEMORY`, `POSTGRES_MEMORY` … | `.env` | Container limits; defaults fit a 4 GB server. |

@@ -28,9 +28,23 @@
 		reverse_proxy backend:8080
 	}
 
-	# For search engines: everything outside the API may be crawled, and the public pages are listed for this address.
+	# For search engines. The address of every public page comes from HOURFORGE_DOMAIN, never from the frontend image, so
+	# the same image serves any domain. Only HOURFORGE_SEARCH_INDEXING=on lets search engines index the instance; any other
+	# value (default off) marks every response "noindex" and has no sitemap. robots.txt never closes the pages, or a
+	# crawler could not read the "noindex".
+	@noindex expression `"{$HOURFORGE_SEARCH_INDEXING:off}" != "on"`
+	header @noindex X-Robots-Tag "noindex"
+
+	# The canonical address of a public page goes in a Link header (Google reads rel="canonical" there as in the page).
+	@public path / /privacy /terms /subprocessors
+	header @public Link `<https://{$HOURFORGE_DOMAIN}{path}>; rel="canonical"`
+
 	handle /robots.txt {
 		header Content-Type "text/plain; charset=utf-8"
+		respond @noindex <<TXT
+			User-agent: *
+			Disallow: /api/
+			TXT 200
 		respond <<TXT
 			User-agent: *
 			Disallow: /api/
@@ -39,6 +53,7 @@
 	}
 
 	handle /sitemap.xml {
+		respond @noindex 404
 		header Content-Type "application/xml; charset=utf-8"
 		respond <<XML
 			<?xml version="1.0" encoding="UTF-8"?>

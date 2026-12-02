@@ -192,6 +192,8 @@ jobs:
         run: bash deploy/tests/deploy-test.sh
       - name: Automatic deployment (fake curl, docker and deploy.sh)
         run: bash deploy/tests/auto-deploy-test.sh
+      - name: What Caddy tells search engines (another domain, indexing off and on)
+        run: bash deploy/tests/caddy-test.sh
 
   images:
     name: Images (scan, publish from main)
