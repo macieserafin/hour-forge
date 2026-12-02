@@ -1,5 +1,5 @@
 /*
- * Public home page (home.html): plain HTML, this file and public/home-theme.js, no script of the app.
+ * Polish and English home pages share this layout and the public/home-theme.js script.
  * Same tokens as the app. The hero, the app preview and the open source card stay dark in both themes.
  */
 @import "@fontsource-variable/inter";
@@ -200,6 +200,7 @@ svg.i {
   width: 28px;
   height: 28px;
   color: #fff;
+  flex: none;
 }
 .brand-mark.small {
   width: 22px;
@@ -218,6 +219,8 @@ svg.i {
 .nav-cta {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 12px;
   font-size: 14px;
   font-weight: 500;
@@ -288,6 +291,7 @@ svg.i {
   color: #1b1530;
   font-weight: 600;
   font-size: 12px;
+  flex: none;
 }
 .pill svg.i {
   width: 14px;
@@ -295,10 +299,11 @@ svg.i {
   opacity: 0.7;
 }
 .hero h1 {
-  font-size: clamp(40px, 6.4vw, 84px);
-  line-height: 0.98;
+  font-size: clamp(34px, 6.4vw, 84px);
+  line-height: 1.05;
   font-weight: 700;
   margin: 26px 0 22px;
+  overflow-wrap: anywhere;
 }
 .hero h1 .glow {
   display: block;
@@ -308,7 +313,7 @@ svg.i {
   color: transparent;
 }
 .hero .lead {
-  font-size: 19px;
+  font-size: clamp(16px, 2.8vw, 19px);
   line-height: 1.6;
   color: var(--on-dark-muted);
   max-width: 620px;
@@ -368,7 +373,7 @@ svg.i {
 }
 .app {
   display: grid;
-  grid-template-columns: 220px 1fr;
+  grid-template-columns: 220px minmax(0, 1fr);
   border-radius: 16px;
   overflow: hidden;
   background: var(--bg);
@@ -430,7 +435,7 @@ svg.i {
 .main {
   padding: 24px 28px;
   display: grid;
-  grid-template-columns: 1.25fr 1fr;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
   gap: 18px;
   align-content: start;
 }
@@ -448,6 +453,7 @@ svg.i {
 .acts {
   grid-column: 1 / -1;
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
 }
 .acts span {
@@ -481,6 +487,8 @@ svg.i {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   margin: 0 0 12px;
   font: 600 13px / 1 var(--font-body);
   color: var(--muted);
@@ -523,6 +531,7 @@ svg.i {
 .meta {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 12px;
   font-size: 13px;
@@ -535,6 +544,7 @@ svg.i {
   width: 9px;
   height: 9px;
   border-radius: 50%;
+  flex: none;
 }
 .jk {
   font: 600 11px / 1 var(--font-head);
@@ -560,6 +570,7 @@ svg.i {
 }
 .tbtns {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 12px;
 }
@@ -604,6 +615,7 @@ svg.i {
 .row b {
   font: 600 14px / 1 var(--font-head);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .list {
   grid-column: 1 / -1;
@@ -617,7 +629,7 @@ svg.i {
 }
 .row {
   display: grid;
-  grid-template-columns: 10px 1fr auto auto;
+  grid-template-columns: 10px minmax(0, 1fr) auto auto;
   gap: 14px;
   align-items: center;
   padding: 12px 4px;
@@ -636,6 +648,9 @@ svg.i {
   font-style: normal;
   color: var(--muted);
   font-size: 13px;
+}
+.row > span {
+  overflow-wrap: anywhere;
 }
 .tag {
   font-size: 11px;
@@ -721,6 +736,7 @@ svg.i {
   padding: 28px;
   position: relative;
   overflow: hidden;
+  overflow-wrap: anywhere;
   transition:
     transform var(--slow) var(--ease),
     box-shadow var(--slow);
@@ -836,6 +852,7 @@ svg.i {
 }
 .exports {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 22px;
 }
@@ -881,6 +898,7 @@ svg.i {
   background: #deebff;
   padding: 4px 7px;
   border-radius: 6px;
+  flex: none;
 }
 
 /* Plans and releases */
@@ -1017,7 +1035,8 @@ svg.i {
 .term code {
   display: block;
   font: inherit;
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .term .dots {
   display: flex;
@@ -1103,18 +1122,55 @@ svg.i {
   color: var(--text);
 }
 
+.gallery {
+  width: min(1080px, 100% - 48px);
+  margin-top: clamp(32px, 5vw, 56px);
+}
+.gallery h2 {
+  margin-bottom: 16px;
+  font-size: clamp(22px, 3vw, 28px);
+}
+.screenshots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+.screenshots figure {
+  margin: 0;
+  min-width: 0;
+}
+.screenshots a {
+  display: block;
+  border-radius: var(--r-md);
+}
+.screenshots img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: inherit;
+}
+.screenshots a:hover img {
+  border-color: var(--line-strong);
+}
+.screenshots figcaption {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
 @media (max-width: 900px) {
   .nav-links {
     display: none;
   }
   .app {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .side {
     display: none;
   }
   .main {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     padding: 20px;
   }
   .proof .wrap {
@@ -1146,23 +1202,37 @@ svg.i {
   }
 }
 
+@media (max-width: 640px) {
+  .screenshots {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 520px) {
   .wrap,
-  .stage {
+  .stage,
+  .gallery {
     width: min(1180px, 100% - 32px);
+  }
+  .nav {
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    padding-block: 8px;
   }
   .nav-cta {
     gap: 4px;
+    margin-inline-start: auto;
   }
   /* The hero's own button leads to registration right below. */
   .nav-cta .btn {
     display: none;
   }
   .clock {
-    font-size: 42px;
+    font-size: clamp(36px, 11vw, 42px);
   }
   .row {
-    grid-template-columns: 10px 1fr auto;
+    grid-template-columns: 10px minmax(0, 1fr) auto;
+    gap: 8px;
   }
   .row .tag {
     display: none;

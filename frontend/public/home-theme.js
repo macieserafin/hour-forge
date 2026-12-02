@@ -15,7 +15,9 @@
     var button = document.getElementById('theme')
     if (!button) return
     function label() {
-      button.setAttribute('aria-label', root.dataset.theme === 'dark' ? 'Włącz jasny motyw' : 'Włącz ciemny motyw')
+      var light = root.dataset.theme === 'dark'
+      var names = root.lang === 'en' ? ['Switch to light theme', 'Switch to dark theme'] : ['Włącz jasny motyw', 'Włącz ciemny motyw']
+      button.setAttribute('aria-label', names[light ? 0 : 1])
     }
     label()
     button.addEventListener('click', function () {

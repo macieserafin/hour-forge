@@ -1,5 +1,5 @@
 export const HOME = '/app/work'
-const legacyPages = new Set([
+export const legacyPages = new Set([
   '/dashboard',
   '/teams',
   '/projects',

@@ -1,13 +1,15 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { renderHome } from '../../home-copy'
 
 // The public home page is plain HTML served under the same Content-Security-Policy as the app
 // (docker/security-headers.conf): scripts and styles only from files of this site, nothing inline.
-const html = readFileSync(resolve(__dirname, '../../home.html'), 'utf8')
-const document = new DOMParser().parseFromString(html, 'text/html')
+const template = readFileSync(resolve(__dirname, '../../home.html'), 'utf8')
 
-describe('public home page', () => {
+describe.each(['pl', 'en'] as const)('public home page (%s)', locale => {
+  const html = renderHome(template, locale)
+  const document = new DOMParser().parseFromString(html, 'text/html')
   it('has no inline script, style or event handler', () => {
     const scripts = [...document.querySelectorAll('script')]
     expect(scripts.map(script => script.getAttribute('src'))).toEqual(['/home-theme.js'])
@@ -33,6 +35,12 @@ describe('public home page', () => {
   it('says what the product is in the only main heading', () => {
     const headings = document.querySelectorAll('h1')
     expect(headings).toHaveLength(1)
-    expect(headings[0]!.textContent).toBe('Ewidencja czasu pracy dla Ciebie i zespołu.')
+    expect(headings[0]!.textContent).toBe(
+      locale === 'pl'
+        ? 'HourForge: Ewidencja czasu pracy dla Ciebie i zespołu.'
+        : 'HourForge: Time tracking for you and the team.',
+    )
+    expect(document.documentElement.lang).toBe(locale)
+    expect(html).not.toContain('{{')
   })
 })

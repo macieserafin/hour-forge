@@ -22,7 +22,7 @@ import { BotCheckWidget } from '../../ui/BotCheck'
 import { AuthLayout } from './AuthLayout'
 import { GoogleButton } from './GoogleButton'
 
-const messages = {
+export const messages = {
   pl: {
     'register.title': 'Utwórz konto',
     'register.intro': 'Mierz czas sam albo z zespołem. Konto jest bezpłatne.',
@@ -360,11 +360,11 @@ export function RegisterPage() {
         </Button>
         <p className="muted auth-legal-note">
           {m('register.legal1')}{' '}
-          <Link className="text-link" to="/terms">
+          <Link className="text-link" to="/terms" reloadDocument>
             {m('register.terms')}
           </Link>{' '}
           {m('register.legal2')}{' '}
-          <Link className="text-link" to="/privacy">
+          <Link className="text-link" to="/privacy" reloadDocument>
             {m('register.privacy')}
           </Link>
           {m('register.legal3')}

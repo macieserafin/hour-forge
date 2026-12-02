@@ -17,5 +17,6 @@ USER 101
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY docker/security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY --from=build /src/dist/ /usr/share/nginx/html/
+COPY --from=build /src/dist/__pages/spa-routes.conf /etc/nginx/snippets/spa-routes.conf
 # The base image already runs as the unprivileged nginx user (uid 101) and listens on 8080.
 EXPOSE 8080

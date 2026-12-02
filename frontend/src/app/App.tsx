@@ -4,11 +4,14 @@ import { Link, Navigate, Route, Routes, useLocation, useSearchParams } from 'rea
 import { AnvilMark } from '../brand/Anvil'
 import { useT } from '../content/i18n'
 import { useSession } from '../lib/auth'
-import { HOME, loginUrl, safeReturnTo } from '../lib/navigation'
+import { HOME, legacyPages, loginUrl, safeReturnTo } from '../lib/navigation'
+import { legalKinds, legalPaths } from '../content/legal'
 import { startPaths, usePreferences } from '../lib/preferences'
 import { Button, Loading } from '../ui'
 import { UserProvider, useUser } from './session'
 import { Shell } from './Shell'
+import { accessPaths, appPath } from './paths'
+import { usePageTitle } from './page-title'
 import { LoginPage } from '../features/auth/LoginPage'
 import { LegalPage } from '../features/legal/Legal'
 import {
@@ -53,6 +56,13 @@ const StartPage = lazy(() => import('../features/start/StartPage').then(module =
 
 /** Routing and the session gate. Old addresses from e-mails, bookmarks and Google keep working. */
 export function App() {
+  const { pathname } = useLocation()
+  const legalKind = legalKinds.find(kind => legalPaths[kind] === pathname.toLowerCase().replace(/\/+$/, ''))
+  usePageTitle(legalKind)
+  return legalKind ? <LegalPage kind={legalKind} /> : <AppRoutes />
+}
+
+function AppRoutes() {
   const t = useT()
   const session = useSession()
   const location = useLocation()
@@ -92,20 +102,20 @@ export function App() {
 
   return (
     <Routes>
-      <Route path="/privacy" element={<LegalPage kind="privacy" />} />
-      <Route path="/terms" element={<LegalPage kind="terms" />} />
-      <Route path="/subprocessors" element={<LegalPage kind="subprocessors" />} />
-      <Route path="/login" element={user ? afterSignIn : <LoginPage />} />
-      <Route path="/register" element={user ? afterSignIn : <RegisterPage />} />
-      <Route path="/forgot-password" element={user ? <Navigate to={HOME} replace /> : <ForgotPasswordPage />} />
-      <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
-      <Route path="/verify-email/:token" element={<VerifyEmailPage />} />
-      <Route path="/confirm-email-change/:token" element={<ConfirmEmailChangePage />} />
-      <Route path="/confirm-account-deletion/:token" element={<ConfirmAccountDeletionPage />} />
-      <Route path="/unsubscribe/:token" element={<UnsubscribePage />} />
-      <Route path="/invite/:token" element={user ? <InvitePage user={user} /> : signIn} />
+      <Route path={accessPaths.login} element={user ? afterSignIn : <LoginPage />} />
+      <Route path={accessPaths.register} element={user ? afterSignIn : <RegisterPage />} />
+      <Route
+        path={accessPaths.forgotPassword}
+        element={user ? <Navigate to={HOME} replace /> : <ForgotPasswordPage />}
+      />
+      <Route path={accessPaths.resetPassword} element={<ResetPasswordPage />} />
+      <Route path={accessPaths.verifyEmail} element={<VerifyEmailPage />} />
+      <Route path={accessPaths.confirmEmail} element={<ConfirmEmailChangePage />} />
+      <Route path={accessPaths.confirmDeletion} element={<ConfirmAccountDeletionPage />} />
+      <Route path={accessPaths.unsubscribe} element={<UnsubscribePage />} />
+      <Route path={accessPaths.invite} element={user ? <InvitePage user={user} /> : signIn} />
 
-      <Route path="/app" element={signedIn(<Shell />)}>
+      <Route path={appPath} element={signedIn(<Shell />)}>
         <Route index element={<Navigate to={HOME} replace />} />
         <Route
           path="start"
@@ -295,14 +305,9 @@ export function App() {
       </Route>
 
       {/* Addresses of the previous frontend; the server's Google return list still uses them. */}
-      <Route path="/dashboard" element={<Legacy />} />
-      <Route path="/time" element={<Legacy />} />
-      <Route path="/projects" element={<Legacy />} />
-      <Route path="/teams" element={<Legacy />} />
-      <Route path="/integrations" element={<Legacy />} />
-      <Route path="/whats-new" element={<Legacy />} />
-      <Route path="/account" element={<Legacy />} />
-      <Route path="/operator" element={<Legacy />} />
+      {Array.from(legacyPages, path => (
+        <Route key={path} path={path} element={<Legacy />} />
+      ))}
       <Route
         path="*"
         element={

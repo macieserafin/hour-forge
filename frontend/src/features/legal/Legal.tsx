@@ -36,7 +36,7 @@ export function LegalPage({ kind }: { kind: LegalKind }) {
       </header>
       <nav className="legal-nav" aria-label={labels.nav}>
         {legalKinds.map(item => (
-          <NavLink key={item} to={legalPaths[item]}>
+          <NavLink key={item} to={legalPaths[item]} reloadDocument>
             {labels[item]}
           </NavLink>
         ))}
@@ -103,7 +103,7 @@ export function LegalLinks({ className }: { className?: string }) {
   return (
     <nav className={className} aria-label={labels.nav}>
       {legalKinds.map(kind => (
-        <Link key={kind} to={legalPaths[kind]}>
+        <Link key={kind} to={legalPaths[kind]} reloadDocument>
           {labels[kind]}
         </Link>
       ))}
