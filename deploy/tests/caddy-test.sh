@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # Tests what deploy/Caddyfile tells search engines, with a domain other than hourforge.pl, once with
-# HOURFORGE_SEARCH_INDEXING off (the default) and once on. The frontend is a stand-in that serves frontend/index.html
-# and frontend/public. Needs bash, curl and Docker (Linux, as in CI):
-#   bash deploy/tests/caddy-test.sh
+# HOURFORGE_SEARCH_INDEXING off (the default) and once on. Use the built frontend image with bash, curl, Docker and Node:
+#   bash deploy/tests/caddy-test.sh hourforge-frontend:ci
 set -uo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
+mount_root=$(cd "$repo" && (pwd -W 2> /dev/null || pwd))
 caddy_image=$(grep -oE 'caddy:[^ ]+@sha256:[0-9a-f]+' "$repo/deploy/compose.yaml" | head -n 1)
 domain=czas.firma.internal
+frontend_image=${1:?Pass the tag of the built frontend image}
 run=hourforge-caddy-test-$$
 failures=0
 current=""
@@ -34,14 +35,15 @@ assert_status() {
 
 # Prints the status line, headers and body of https://$domain$1 (curl reaches the container through its port).
 fetch() {
-    curl -sS -k -i --max-time 10 --resolve "$domain:$port:127.0.0.1" "https://$domain:$port$1" | tr -d '\r'
+    curl -sS -k -i --noproxy '*' --max-time 10 --resolve "$domain:$port:127.0.0.1" "https://$domain:$port$1" | tr -d '\r'
 }
 
 start_caddy() {
     docker rm -f "$run-caddy" > /dev/null 2>&1
-    docker run -d --name "$run-caddy" --network "$run" -p 127.0.0.1::443 \
+    MSYS_NO_PATHCONV=1 docker run -d --name "$run-caddy" --network "$run" -p 127.0.0.1::443 \
         -e HOURFORGE_DOMAIN="$domain" ${1:+-e HOURFORGE_SEARCH_INDEXING="$1"} \
-        -v "$repo/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" "$caddy_image" > /dev/null || return 1
+        --mount "type=bind,source=$mount_root/deploy/Caddyfile,target=/etc/caddy/Caddyfile,readonly" \
+        "$caddy_image" > /dev/null || return 1
     port=$(docker port "$run-caddy" 443/tcp | head -n 1 | awk -F: '{print $NF}')
     for _ in $(seq 1 50); do
         fetch /robots.txt 2> /dev/null | grep -q '^HTTP/[0-9.]* 200' && return 0
@@ -57,10 +59,8 @@ check() {
 }
 
 docker network create "$run" > /dev/null || exit 1
-# The real index.html and public files, so a hard-coded address in them would show up in the responses.
-docker run -d --name "$run-frontend" --network "$run" --network-alias frontend \
-    -v "$repo/frontend/index.html:/site/index.html:ro" -v "$repo/frontend/public:/site/public:ro" \
-    "$caddy_image" caddy file-server --listen :8080 --root /site > /dev/null || exit 1
+MSYS_NO_PATHCONV=1 docker run -d --name "$run-frontend" --network "$run" --network-alias frontend --read-only --tmpfs /tmp \
+    "$frontend_image" > /dev/null || exit 1
 
 check "default (indexing off): every page is noindex, robots.txt stays open, no sitemap"
 start_caddy "" || { echo "Caddy did not start"; exit 1; }
@@ -98,11 +98,18 @@ locs=$(grep -o '<loc>[^<]*</loc>' <<< "$sitemap")
 while read -r loc; do
     [[ $loc == "<loc>https://$domain/"* ]] || fail "$current: $loc is not on $domain"
 done <<< "$locs"
+node --test "$here/seo-check.test.mjs" || fail "checker regression test"
+node "$repo/deploy/seo-check.mjs" "https://$domain" "$port" || fail "HTTP SEO check"
 
 check "any other value counts as off"
 start_caddy yes || { echo "Caddy did not start"; exit 1; }
 assert_contains "$(fetch /)" "x-robots-tag: noindex" "$current"
 assert_status "$(fetch /sitemap.xml)" 404 "$current"
+
+check "localhost with indexing on"
+domain=localhost
+start_caddy on || { echo "Caddy did not start"; exit 1; }
+node "$repo/deploy/seo-check.mjs" "https://$domain" "$port" || fail "localhost HTTP SEO check"
 
 if ((failures > 0)); then
     echo "$failures check(s) failed"

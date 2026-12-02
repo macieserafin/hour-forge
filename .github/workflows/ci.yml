@@ -192,8 +192,6 @@ jobs:
         run: bash deploy/tests/deploy-test.sh
       - name: Automatic deployment (fake curl, docker and deploy.sh)
         run: bash deploy/tests/auto-deploy-test.sh
-      - name: What Caddy tells search engines (another domain, indexing off and on)
-        run: bash deploy/tests/caddy-test.sh
 
   images:
     name: Images (scan, publish from main)
@@ -220,6 +218,8 @@ jobs:
         run: |
           docker build --load -t hourforge-frontend:ci frontend
           docker build --load -t hourforge-backup:ci deploy/backup
+      - name: Public page SEO (Caddy and the built frontend)
+        run: bash deploy/tests/caddy-test.sh hourforge-frontend:ci
       - name: Scan (High and Critical with a fix block the build)
         run: |
           for image in hourforge-backend:ci hourforge-frontend:ci hourforge-backup:ci; do
