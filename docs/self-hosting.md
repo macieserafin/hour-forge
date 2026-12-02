@@ -47,11 +47,11 @@ without one-time tokens.
 
 ## Home page
 
-`/` shows a static page about HourForge ([`frontend/home.html`](../frontend/home.html)) with links to registration,
-sign-in, the code and this guide. The app itself starts at `/login` and `/app`. The page speaks as the author of
-HourForge and names hourforge.pl, the author's instance. To describe your own instance instead, edit the file and
-rebuild the frontend image. It must stay plain HTML with no inline script or style (its only script is `public/home-theme.js`), or the content
-security policy blocks it; `tests/unit/home-page.test.ts` checks this.
+`/` and `/en/` show static Polish and English pages with links to registration, sign-in, the code and this guide.
+The app starts at `/login` and `/app`. To describe your own instance, edit the shared layout in `frontend/home.html`
+or the Polish and English text in `frontend/home-copy.ts`, then rebuild the frontend image. Caddy fills in public
+addresses using `HOURFORGE_DOMAIN`. Keep executable scripts and styles in external files so the content security
+policy allows them.
 
 ## Legal texts
 

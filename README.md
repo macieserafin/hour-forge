@@ -4,7 +4,9 @@
 
 # HourForge
 
-Time tracking for small teams. Start a timer or add hours by hand, describe the work, and see where the team's time goes.
+HourForge is free, open-source time tracking for small teams.
+
+HourForge to darmowa, otwartoźródłowa ewidencja czasu pracy dla małych zespołów.
 
 [![CI](https://github.com/macieserafin/hour-forge/actions/workflows/ci.yml/badge.svg)](https://github.com/macieserafin/hour-forge/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -12,6 +14,11 @@ Time tracking for small teams. Start a timer or add hours by hand, describe the 
 **[Try it at hourforge.pl](https://hourforge.pl)** · [Run it yourself](docs/self-hosting.md) · [Develop](docs/development.md) · [Report a bug](https://github.com/macieserafin/hour-forge/issues/new?template=bug_report.md) · [Request a feature](https://github.com/macieserafin/hour-forge/issues/new?template=feature_request.md)
 
 </div>
+
+[![HourForge personal report on demo data](frontend/public/screenshots/report.webp)](https://hourforge.pl/en/)
+
+The project maintained in this repository is available at [hourforge.pl](https://hourforge.pl/). The GitHub project of
+the same name for student productivity is a separate application.
 
 <details>
   <summary>Contents</summary>

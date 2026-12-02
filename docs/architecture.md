@@ -60,7 +60,7 @@ The web app is a single-page React application built into static files. It talks
 
 | Path | Content |
 |---|---|
-| `frontend/home.html`, `frontend/src/home`, `frontend/public/home-theme.js` | Public home page at `/`: plain HTML, its stylesheet and the theme switch, without the app. |
+| `frontend/home.html`, `frontend/home-copy.ts`, `frontend/src/home`, `frontend/public/home-theme.js` | Public pages at `/` and `/en/`: one HTML template, Polish and English copy, shared styles and a theme switch. |
 | `frontend/src/app` | Application shell, routes, session, theme. |
 | `frontend/src/features` | One folder per screen area: `auth`, `start`, `work`, `entries`, `history`, `projects`, `teams`, `reports`, `account`, `operator`, `help`. |
 | `frontend/src/lib` | API calls and state helpers per area, shared by features. |
@@ -68,10 +68,10 @@ The web app is a single-page React application built into static files. It talks
 | `frontend/src/brand`, `assets`, `content` | Logo, images, fonts and help texts. |
 | `frontend/tests` | `unit`, `integration` (components, with the HTTP boundary controlled) and `e2e` (Playwright). |
 
-Vite builds two pages. `home.html` is the home page at `/`: search engines and people who are not signed in read it
-without running JavaScript, and its links lead to the app. `index.html` is the app; nginx serves it for every other
-address, and the router shows the screen. The server answers with a strict content security policy and caching rules:
-both HTML files are never cached, hashed asset files are cached for a long time.
+Vite builds the two home pages, the application shell, and HTML with page-specific headings and metadata for the legal
+documents. nginx serves the shell on the routes defined by the app's shared path constants, returns 404 for other
+addresses and marks the shell `noindex`. Caddy fills in URLs for the public HTML using `HOURFORGE_DOMAIN`.
+HTML uses cache revalidation; hashed assets have a long cache lifetime.
 
 ## Testing strategy
 
