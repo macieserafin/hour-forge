@@ -16,7 +16,7 @@ test('public home pages switch language and keep their app and registration link
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/\/en\/$/)
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
-    await expect(page).toHaveTitle('HourForge - Free Open-Source Time Tracking for Small Teams')
+  await expect(page).toHaveTitle('HourForge - Free Open-Source Time Tracking for Small Teams')
   await expect(page.getByRole('link', { name: 'Create a free account' }).first()).toHaveAttribute('href', '/register')
   await expect(page.getByRole('link', { name: 'Open the app' })).toHaveAttribute('href', '/app')
   await expect(page.locator('.hero .stage .window')).toBeVisible()
