@@ -104,7 +104,7 @@ class MailPreviewSend {
         account.sendInactivityWarning(ala, Instant.now().plus(Duration.ofDays(30)));
         account.sendInactiveOwner(ala, team.getName(), "Jan Nowak");
 
-        new EmailVerificationService(null, tokens, mailer, null, null, Clock.systemUTC()).sendConfirmation(ala);
+        new EmailVerificationService(null, tokens, mailer, null, null, Clock.systemUTC(), null, null, null).sendConfirmation(ala);
 
         var teamMail = new TeamMailService(mailer, notifications);
         teamMail.sendInvitation("ola@example.test", team.getName(), "Ala Kowalska", frontend + "/invite/" + TOKEN,

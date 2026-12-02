@@ -47,7 +47,7 @@ class EmailVerificationRequiredIT extends ApiIntegrationTestSupport {
         mvc.perform(post("/api/auth/email-verification/resend").with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\":\"" + EMAIL + "\"}")).andExpect(status().isNoContent());
         mvc.perform(post("/api/auth/email-verification/confirm").with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"token\":\"" + mail.lastToken("verify-email") + "\"}")).andExpect(status().isNoContent());
+                .content("{\"token\":\"" + mail.lastToken("verify-email") + "\",\"password\":\"" + PASSWORD + "\"}")).andExpect(status().isOk());
 
         var confirmed = new BrowserSession(mvc);
         login(PASSWORD, confirmed).andExpect(status().isNoContent());

@@ -43,8 +43,8 @@ class RegistrationIT extends ApiIntegrationTestSupport {
                         .param("password", "Valid-password-2026!"))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"));
         mvc.perform(post("/api/auth/email-verification/confirm").with(csrf()).contentType("application/json")
-                        .content("{\"token\":\"" + mail.lastToken("verify-email") + "\"}"))
-                .andExpect(status().isNoContent());
+                        .content("{\"token\":\"" + mail.lastToken("verify-email") + "\",\"password\":\"Valid-password-2026!\"}"))
+                .andExpect(status().isOk());
         session = new BrowserSession(mvc);
         session.perform(post("/api/auth/login").with(csrf()).param("email", " NEW@EXAMPLE.TEST ")
                         .param("password", "Valid-password-2026!"))

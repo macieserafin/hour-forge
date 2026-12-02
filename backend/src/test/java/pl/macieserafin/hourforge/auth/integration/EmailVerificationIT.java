@@ -66,9 +66,32 @@ class EmailVerificationIT extends ApiIntegrationTestSupport {
     void confirmingMarksTheAddressVerifiedAndTheLinkWorksOnlyOnce() throws Exception {
         send(user);
         var token = mail.lastToken("verify-email");
-        confirm(token).andExpect(status().isNoContent());
+        confirm(token).andExpect(status().isOk());
         assertThat(users.findById(user.getId()).orElseThrow().isEmailVerified()).isTrue();
         confirm(token).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void onlySomebodyWhoKnowsThePasswordConfirmsSoAnAccountSetUpForAStrangersAddressStaysShut() throws Exception {
+        send(user);
+        var token = mail.lastToken("verify-email");
+        // The owner of the mailbox clicks the link of an account somebody else set up: without its password nothing happens.
+        confirm(token, "Not-the-password-2026").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("WRONG_PASSWORD"));
+        confirm(token, "").andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("WRONG_PASSWORD"));
+        assertThat(users.findById(user.getId()).orElseThrow().isEmailVerified()).isFalse();
+
+        // The link is still good for the person who set the password, and the answer names the address to sign in with.
+        confirm(token).andExpect(status().isOk()).andExpect(jsonPath("$.email").value(user.getEmail()));
+        assertThat(users.findById(user.getId()).orElseThrow().isEmailVerified()).isTrue();
+    }
+
+    @Test
+    void wrongPasswordsAtTheLinkMeetTheSignInLimits() throws Exception {
+        send(user);
+        var token = mail.lastToken("verify-email");
+        for (int i = 0; i < 5; i++) confirm(token, "Wrong-password-" + i).andExpect(status().isBadRequest());
+        confirm(token).andExpect(status().isTooManyRequests());
     }
 
     @ParameterizedTest
@@ -99,7 +122,7 @@ class EmailVerificationIT extends ApiIntegrationTestSupport {
         var second = mail.lastToken("verify-email");
         assertThat(second).isNotEqualTo(first);
         confirm(first).andExpect(status().isBadRequest());
-        confirm(second).andExpect(status().isNoContent());
+        confirm(second).andExpect(status().isOk());
     }
 
     @Test
@@ -125,10 +148,11 @@ class EmailVerificationIT extends ApiIntegrationTestSupport {
         var distinct = fixtures.user("verıfy@example.com", "Different mailbox");
         distinct.setEmailVerifiedAt(null);
         users.flush();
+        credentials.saveAndFlush(new UserCredential(distinct, encoder.encode(PASSWORD)));
 
         resend(distinct.getEmail()).andExpect(status().isNoContent());
         assertThat(mail.last().to()).isEqualTo(distinct.getEmail());
-        confirm(mail.lastToken("verify-email")).andExpect(status().isNoContent());
+        confirm(mail.lastToken("verify-email")).andExpect(status().isOk());
         assertThat(users.findById(distinct.getId()).orElseThrow().isEmailVerified()).isTrue();
         assertThat(users.findById(user.getId()).orElseThrow().isEmailVerified()).isFalse();
     }
@@ -154,8 +178,13 @@ class EmailVerificationIT extends ApiIntegrationTestSupport {
     }
 
     private ResultActions confirm(String token) throws Exception {
+        return confirm(token, PASSWORD);
+    }
+
+    private ResultActions confirm(String token, String password) throws Exception {
         return mvc.perform(post("/api/auth/email-verification/confirm").with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content("{\"token\":\"" + token + "\"}"));
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\"" + token + "\",\"password\":\"" + password + "\"}"));
     }
 
     private ResultActions resend(String email) throws Exception {

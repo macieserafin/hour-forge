@@ -61,6 +61,10 @@ const messages = {
     'verify.pending': 'Potwierdzanie adresu…',
     'verify.done': 'Adres e-mail został potwierdzony. Możesz się zalogować.',
     'verify.failedHint': 'Zaloguj się, aby poprosić o nowy link.',
+    'verify.intro': 'Aby potwierdzić adres, podaj hasło ustawione przy zakładaniu konta.',
+    'verify.password': 'Hasło',
+    'verify.submit': 'Potwierdź adres',
+    'verify.notMine': 'Jeśli to nie Ty zakładasz konto, zamknij tę stronę. Bez hasła nikt go nie potwierdzi.',
     'change.title': 'Zmiana adresu e-mail',
     'change.pending': 'Potwierdzanie zmiany…',
     'change.done': 'Adres e-mail został zmieniony. Zaloguj się nowym adresem.',
@@ -140,6 +144,11 @@ const messages = {
     'verify.pending': 'Confirming the address…',
     'verify.done': 'The e-mail address is confirmed. You can sign in.',
     'verify.failedHint': 'Sign in to ask for a new link.',
+    'verify.intro': 'To confirm the address, enter the password chosen when the account was set up.',
+    'verify.password': 'Password',
+    'verify.submit': 'Confirm the address',
+    'verify.notMine':
+      'If you are not the one setting up this account, close this page. Without the password nobody can confirm it.',
     'change.title': 'E-mail change',
     'change.pending': 'Confirming the change…',
     'change.done': 'The e-mail address was changed. Sign in with the new address.',
@@ -527,26 +536,76 @@ function useOnce(run: () => void) {
   }, [run])
 }
 
+/**
+ * Confirms the address with the account's password, then signs in. Opening the link alone does nothing: mail scanners
+ * open links themselves, and the owner of a mailbox must not activate an account somebody else set up for it.
+ */
 export function VerifyEmailPage() {
   const m = useMessages(messages)
   const { token = '' } = useParams()
+  const navigate = useNavigate()
   const confirm = useConfirmEmail()
-  useOnce(() => confirm.mutate(token))
+  const [password, setPassword] = useState('')
+  const wrongPassword = confirm.error instanceof ApiError && confirm.error.code === 'WRONG_PASSWORD'
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    if (!password) return
+    confirm.mutate(
+      { token, password },
+      {
+        onSuccess: ({ signedIn }) => {
+          setPassword('')
+          if (signedIn) navigate(HOME, { replace: true })
+        },
+      },
+    )
+  }
   return (
     <AuthLayout>
       <h1>{m('verify.title')}</h1>
-      {confirm.isError ? (
-        <Notice tone="error">
-          {confirm.error.message} {m('verify.failedHint')}
-        </Notice>
-      ) : confirm.isSuccess ? (
-        <Notice tone="success">{m('verify.done')}</Notice>
+      {confirm.isSuccess ? (
+        <>
+          <Notice tone="success">{m('verify.done')}</Notice>
+          <Link className="btn btn-primary btn-wide" to="/login">
+            {m('go.login')}
+          </Link>
+        </>
+      ) : confirm.isError && !wrongPassword ? (
+        <>
+          <Notice tone="error">
+            {confirm.error.message} {m('verify.failedHint')}
+          </Notice>
+          <Link className="btn btn-primary btn-wide" to="/login">
+            {m('go.login')}
+          </Link>
+        </>
       ) : (
-        <Loading label={m('verify.pending')} />
+        <form
+          onSubmit={submit}
+          aria-label={m('verify.title')}
+          onInput={() => {
+            if (confirm.isError) confirm.reset()
+          }}
+        >
+          <p>{m('verify.intro')}</p>
+          <Field label={m('verify.password')}>
+            {props => (
+              <PasswordInput
+                props={{ ...props, required: true }}
+                value={password}
+                onChange={setPassword}
+                show={false}
+                autoComplete="current-password"
+              />
+            )}
+          </Field>
+          {wrongPassword && <Notice tone="error">{confirm.error?.message}</Notice>}
+          <Button type="submit" variant="primary" wide pending={confirm.isPending}>
+            {m(confirm.isPending ? 'verify.pending' : 'verify.submit')}
+          </Button>
+          <p className="muted">{m('verify.notMine')}</p>
+        </form>
       )}
-      <Link className="btn btn-primary btn-wide" to="/login">
-        {m('go.login')}
-      </Link>
     </AuthLayout>
   )
 }
