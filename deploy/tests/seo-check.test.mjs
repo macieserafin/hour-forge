@@ -11,4 +11,8 @@ test('the first-HTML check rejects a public home page with a missing heading', (
     <meta property="og:url" content="${url}">`
   checkPublicHtml(metadata + '<h1>HourForge — time tracking</h1>', url, true)
   assert.throws(() => checkPublicHtml(metadata, url, true), /no heading in the first HTML/)
+  assert.throws(
+    () => checkPublicHtml(metadata + '<h1>HourForge {{heading}}</h1>', url, true),
+    /unexpanded translation/,
+  )
 })

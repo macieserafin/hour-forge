@@ -9,6 +9,7 @@ const privatePaths = [
   '/invite/example', '/app', '/app/reports', '/app/unknown', '/dashboard', '/teams', '/integrations',
 ]
 const languages = { pl: '/', en: '/en/', 'x-default': '/' }
+const screenshots = ['/screenshots/work.webp', '/screenshots/timer.webp', '/screenshots/report.webp']
 
 function fetchPage(url, localPort) {
   const options = localPort ? {
@@ -38,6 +39,7 @@ export function checkPublicHtml(body, url, isHome) {
   assert.ok(body.includes(`<meta property="og:url" content="${url}"`), `${url}: Open Graph URL`)
   assert.doesNotMatch(body, /<meta [^>]*(?:robots|googlebot)[^>]*noindex/i, `${url}: unexpected noindex`)
   assert.doesNotMatch(body, /\[\[env /, `${url}: unexpanded origin`)
+  assert.doesNotMatch(body, /\{\{\w+\}\}/, `${url}: unexpanded translation`)
   if (isHome) assert.match(heading, /^HourForge\b/i, `${url}: home heading does not name HourForge`)
 }
 
@@ -67,6 +69,11 @@ async function check(origin, localPort) {
     titles.add(/<title>([^<]+)/.exec(page.body)[1])
     assert.ok(page.body.includes(`content="${origin}/hourforge-preview.png"`), `${url}: social preview`)
     if (isHome) {
+      const locale = path === '/' ? 'pl' : 'en'
+      assert.ok(page.body.includes(`<html lang="${locale}">`), `${url}: HTML language`)
+      for (const screenshot of screenshots) {
+        assert.ok(page.body.includes(`src="${screenshot}"`), `${url}: ${screenshot}`)
+      }
       for (const [language, other] of Object.entries(languages)) {
         const link = `rel="alternate" hreflang="${language}" href="${origin + other}"`
         assert.ok(page.body.includes(link), `${url}: HTML hreflang ${language}`)
@@ -75,6 +82,7 @@ async function check(origin, localPort) {
       const data = JSON.parse(/<script type="application\/ld\+json">([^<]+)<\/script>/.exec(page.body)?.[1] ?? '')
       const software = data['@graph'].find(item => item['@type'] === 'WebApplication')
       assert.equal(software.url, url)
+      assert.equal(software.inLanguage, locale)
       assert.equal(software.offers.price, 0)
       if (path === '/') assert.equal(data['@graph'].find(item => item['@type'] === 'WebSite').url, url)
     }
@@ -83,6 +91,11 @@ async function check(origin, localPort) {
   const og = await read('/hourforge-preview.png')
   assert.equal(og.status, 200, '/hourforge-preview.png')
   assert.match(og.headers['content-type'] ?? '', /image\/png/)
+  for (const path of screenshots) {
+    const screenshot = await read(path)
+    assert.equal(screenshot.status, 200, path)
+    assert.match(screenshot.headers['content-type'] ?? '', /image\/webp/, path)
+  }
   for (const path of privatePaths) {
     const page = await read(path)
     assert.equal(page.status, 200, path)
@@ -90,10 +103,14 @@ async function check(origin, localPort) {
     assert.equal(page.headers.link, undefined, path)
     assert.match(page.headers['content-security-policy'] ?? '', /script-src/, path)
   }
-  const missing = await read('/hourforge-page-that-does-not-exist')
-  assert.equal(missing.status, 404)
-  assert.match(missing.body, /<h1>Nie znaleziono strony<\/h1>/)
-  for (const [path, destination] of [['/home.html', '/'], ['/en', '/en/'], ['/home-en.html', '/en/']]) {
+  for (const path of ['/hourforge-page-that-does-not-exist', '/assets/hourforge-missing.js', '/__pages/spa-routes.conf']) {
+    const missing = await read(path)
+    assert.equal(missing.status, 404, path)
+    assert.match(missing.body, /<h1>Nie znaleziono strony<\/h1>/, path)
+    assert.match(missing.headers['x-robots-tag'] ?? '', /noindex/i, path)
+    assert.equal(missing.headers.link, undefined, path)
+  }
+  for (const [path, destination] of [['/index.html', '/'], ['/home.html', '/'], ['/en', '/en/'], ['/home-en.html', '/en/']]) {
     const redirect = await read(path)
     assert.equal(redirect.status, 301, path)
     assert.equal(redirect.headers.location, destination, path)

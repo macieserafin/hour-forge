@@ -1,5 +1,5 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import type { Plugin } from 'vite'
 import { escapeHtml, renderHome } from './home-copy.ts'
 import { accessPaths, appPath } from './src/app/paths.ts'
@@ -83,7 +83,7 @@ export function publicHtml(): Plugin {
   return {
     name: 'hourforge-public-html',
     configResolved(config) {
-      dist = join(config.root, config.build.outDir)
+      dist = resolve(config.root, config.build.outDir)
       building = config.command === 'build'
     },
     transformIndexHtml: {
