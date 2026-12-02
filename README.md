@@ -111,4 +111,8 @@ Report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md). Do
 
 HourForge is released under the [MIT License](LICENSE).
 
+The licence covers the code, not the name. You may run HourForge yourself and build on it, but a changed version or a
+product sold to others needs its own name and logo. [TRADEMARKS.md](TRADEMARKS.md) says what you may do with the
+HourForge name and when to ask first.
+
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
