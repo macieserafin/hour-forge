@@ -13,12 +13,13 @@ export function LegalPage({ kind }: { kind: LegalKind }) {
   return (
     <div className="legal">
       <header className="legal-head">
-        <Link className="brand" to="/" aria-label={labels.back}>
+        {/* The home page is a separate file, not a screen of the app: a full page load, not the router. */}
+        <a className="brand" href="/" aria-label={labels.back}>
           <AnvilMark size={28} />
           <span>
             Hour<b>Forge</b>
           </span>
-        </Link>
+        </a>
         <div className="segmented" role="group" aria-label="Language">
           {(['pl', 'en'] as Locale[]).map(choice => (
             <button

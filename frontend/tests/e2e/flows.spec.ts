@@ -161,10 +161,13 @@ test('an unknown address shows 404 and a deep link returns after sign-in', async
   await prepareSolo(page)
   await page.goto('/app/nie-ma-takiej-strony')
   await expect(page.getByRole('heading', { name: 'Nie ma takiej strony' })).toBeVisible()
+  // The home page is the same for everyone; "Zaloguj się" takes a signed-in person straight to the app.
   await page.goto('/')
+  await page.getByRole('link', { name: 'Zaloguj się' }).click()
   await expect(page).toHaveURL(/\/app\/work$/)
   await page.context().clearCookies()
   await page.goto('/')
+  await page.getByRole('link', { name: 'Zaloguj się' }).click()
   await expect(page).toHaveURL(/\/login$/)
   await expect(page.getByRole('link', { name: 'Utwórz konto' })).toBeVisible()
   await page.goto('/app/account/security')

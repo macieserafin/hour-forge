@@ -60,6 +60,7 @@ The web app is a single-page React application built into static files. It talks
 
 | Path | Content |
 |---|---|
+| `frontend/home.html`, `frontend/src/home`, `frontend/public/home-theme.js` | Public home page at `/`: plain HTML, its stylesheet and the theme switch, without the app. |
 | `frontend/src/app` | Application shell, routes, session, theme. |
 | `frontend/src/features` | One folder per screen area: `auth`, `start`, `work`, `entries`, `history`, `projects`, `teams`, `reports`, `account`, `operator`, `help`. |
 | `frontend/src/lib` | API calls and state helpers per area, shared by features. |
@@ -67,8 +68,10 @@ The web app is a single-page React application built into static files. It talks
 | `frontend/src/brand`, `assets`, `content` | Logo, images, fonts and help texts. |
 | `frontend/tests` | `unit`, `integration` (components, with the HTTP boundary controlled) and `e2e` (Playwright). |
 
-The server answers with a strict content security policy and caching rules: `index.html` is never cached, hashed asset
-files are cached for a long time.
+Vite builds two pages. `home.html` is the home page at `/`: search engines and people who are not signed in read it
+without running JavaScript, and its links lead to the app. `index.html` is the app; nginx serves it for every other
+address, and the router shows the screen. The server answers with a strict content security policy and caching rules:
+both HTML files are never cached, hashed asset files are cached for a long time.
 
 ## Testing strategy
 

@@ -22,7 +22,8 @@ cp backend.env.example backend.env
 docker compose -f compose.yaml -f compose.try-locally.yaml up -d --build
 ```
 
-Open <https://localhost> (Caddy's own certificate: accept it in the browser) and register; the confirmation e-mail is in
+Open <https://localhost> (Caddy's own certificate: accept it in the browser) and choose "Załóż darmowe konto" to register;
+the confirmation e-mail is in
 Mailpit at <http://127.0.0.1:8025>. `compose.try-locally.yaml` only adds that test mail server: never use it on a server.
 
 ## First start on a server
@@ -43,6 +44,14 @@ What Compose sets up for you: only Caddy publishes ports; the database has no po
 in to the database with an account that can read and write rows but never change the schema (migrations use a
 separate account); HTTPS with HSTS, a strict content security policy and a `Secure` session cookie; logs as JSON lines
 without one-time tokens.
+
+## Home page
+
+`/` shows a static page about HourForge ([`frontend/home.html`](../frontend/home.html)) with links to registration,
+sign-in, the code and this guide. The app itself starts at `/login` and `/app`. The page speaks as the author of
+HourForge and names hourforge.pl, the author's instance. To describe your own instance instead, edit the file and
+rebuild the frontend image. It must stay plain HTML with no inline script or style (its only script is `public/home-theme.js`), or the content
+security policy blocks it; `tests/unit/home-page.test.ts` checks this.
 
 ## Legal texts
 

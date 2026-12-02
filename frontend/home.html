@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>HourForge: ewidencja czasu pracy dla Ciebie i zespołu</title>
+    <meta
+      name="description"
+      content="Darmowa ewidencja czasu pracy: timer, wpisy ręczne, zespoły, raporty CSV, XLSX i PDF oraz integracja z Jira Cloud. Open source na licencji MIT, także na własnym serwerze."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="HourForge" />
+    <meta property="og:title" content="HourForge: ewidencja czasu pracy dla Ciebie i zespołu" />
+    <meta
+      property="og:description"
+      content="Timer, wpisy ręczne, zespoły i raporty. Darmowe i open source, także na własnym serwerze."
+    />
+    <meta name="twitter:card" content="summary" />
+    <!-- The page's only script: dark theme unless the visitor chose light, and the theme switch in the top bar. -->
+    <script src="/home-theme.js"></script>
+    <link rel="stylesheet" href="/src/home/home.css" />
+  </head>
+  <body>
+    <svg class="sprite" aria-hidden="true">
+      <symbol id="anvil" viewBox="0 0 32 32">
+        <path
+          fill="currentColor"
+          d="M2.5 11.2c3.3.3 5.6-.7 7.6-1.4H28v5.1h-5.2c-1.9 0-3 1.4-3 3.2v2.6h3.4v3.3H8.8v-3.3h3.4v-2.6c0-1.8-1.1-3.2-3-3.2-3.3 0-5.6-1.5-6.7-3.7z"
+        />
+        <circle fill="#f59e0b" cx="17" cy="4.6" r="1.6" />
+        <circle fill="#fbbf24" cx="21.6" cy="3.2" r="1.25" />
+        <circle fill="#2dd4bf" cx="25.4" cy="5.6" r="1" />
+      </symbol>
+      <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></symbol>
+      <symbol id="chart" viewBox="0 0 24 24"><path d="M3 3v18h18" /><path d="M18 17V9" /><path d="M13 17V5" /><path d="M8 17v-3" /></symbol>
+      <symbol id="users" viewBox="0 0 24 24">
+        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" />
+        <path d="M22 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" />
+      </symbol>
+      <symbol id="shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10" /><path d="m9 12 2 2 4-4" /></symbol>
+      <symbol id="link" viewBox="0 0 24 24">
+        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+      </symbol>
+      <symbol id="folder" viewBox="0 0 24 24">
+        <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2z" />
+      </symbol>
+      <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></symbol>
+      <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol>
+      <symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" /><path d="M12 17h.01" /></symbol>
+      <symbol id="play" viewBox="0 0 24 24"><path d="M6 3l14 9-14 9V3z" /></symbol>
+      <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14" /><path d="M12 5v14" /></symbol>
+      <symbol id="branch" viewBox="0 0 24 24">
+        <path d="M6 3v12" /><circle cx="18" cy="6" r="3" /><circle cx="6" cy="18" r="3" /><path d="M18 9a9 9 0 0 1-9 9" />
+      </symbol>
+      <symbol id="sun" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="4" />
+        <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+      </symbol>
+      <symbol id="moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" /></symbol>
+    </svg>
+
+    <a class="skip" href="#main">Przejdź do treści</a>
+
+    <header class="hero">
+      <nav class="nav wrap" aria-label="Główna">
+        <a class="brand" href="/" aria-label="HourForge, strona główna">
+          <svg class="brand-mark" aria-hidden="true"><use href="#anvil" /></svg>
+          <span>Hour<b>Forge</b></span>
+        </a>
+        <div class="nav-links">
+          <a href="#funkcje">Funkcje</a>
+          <a href="#nowosci">Nowości</a>
+          <a href="#open-source">Open source</a>
+        </div>
+        <div class="nav-cta">
+          <button class="theme-btn" id="theme" type="button" aria-label="Włącz jasny motyw">
+            <svg class="i sun" aria-hidden="true"><use href="#sun" /></svg>
+            <svg class="i moon" aria-hidden="true"><use href="#moon" /></svg>
+          </button>
+          <a href="/login">Zaloguj się</a>
+          <a class="btn btn-glass" href="/register">Załóż konto</a>
+        </div>
+      </nav>
+
+      <div class="hero-copy wrap">
+        <a class="pill" href="#nowosci">
+          <b>Wkrótce</b>Integracja z GitHubem i API dla agentów AI
+          <svg class="i" aria-hidden="true"><use href="#arrow" /></svg>
+        </a>
+        <h1 id="title">Ewidencja czasu pracy <span class="glow">dla Ciebie i zespołu.</span></h1>
+        <p class="lead">
+          Włączasz timer albo dopisujesz godziny później, a na koniec miesiąca suma się zgadza. Pracujesz solo albo w
+          kilku zespołach naraz.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn-amber" href="/register"
+            >Załóż darmowe konto <svg class="i" aria-hidden="true"><use href="#arrow" /></svg
+          ></a>
+          <a class="btn btn-glass" href="#funkcje">Zobacz, co potrafi</a>
+        </div>
+        <ul class="reassure">
+          <li><svg class="i" aria-hidden="true"><use href="#check" /></svg>Bez karty płatniczej</li>
+          <li><svg class="i" aria-hidden="true"><use href="#check" /></svg>Serwery w UE</li>
+          <li><svg class="i" aria-hidden="true"><use href="#check" /></svg>Kod otwarty na licencji MIT</li>
+        </ul>
+      </div>
+
+      <div class="stage">
+        <div
+          class="window"
+          role="img"
+          aria-label="Podgląd aplikacji: ekran Moja praca z działającym timerem i dzisiejszymi wpisami"
+        >
+          <div class="app">
+            <div class="side">
+              <span class="brand"
+                ><svg class="brand-mark small"><use href="#anvil" /></svg><span>Hour<b>Forge</b></span></span
+              >
+              <span class="side-link on"><svg class="i"><use href="#clock" /></svg>Moja praca</span>
+              <span class="side-link"><svg class="i"><use href="#folder" /></svg>Projekty</span>
+              <span class="side-link"><svg class="i"><use href="#chart" /></svg>Raporty</span>
+              <span class="side-link"><svg class="i"><use href="#users" /></svg>Zespoły</span>
+              <div class="nav-end">
+                <span class="side-link"><svg class="i"><use href="#help" /></svg>Pomoc</span>
+                <div class="me"><span class="av c-violet">KW</span><span>Kasia Wiśniewska</span></div>
+              </div>
+            </div>
+            <div class="main">
+              <span class="page-eyebrow">środa, 2 grudnia</span>
+              <span class="page-title">Moja praca</span>
+              <div class="acts">
+                <span class="on"><svg class="i"><use href="#play" /></svg>Uruchom timer</span>
+                <span><svg class="i"><use href="#plus" /></svg>Dodaj czas</span>
+              </div>
+              <div class="card timer">
+                <span class="live"><i></i>Timer działa</span>
+                <div class="meta">
+                  <i class="dot c-amber"></i>Strona WWW <small>Agencja Nord</small><span class="jk">NORD-42</span>
+                </div>
+                <div class="clock">01:42:07</div>
+                <div class="note">Poprawki menu na stronie głównej</div>
+                <div class="tbtns"><span>Wstrzymaj</span><span class="pri">Zakończ i zapisz</span></div>
+              </div>
+              <div class="card byteam">
+                <span class="card-title">Według zespołów</span>
+                <div class="bt"><span><i class="c-teal-dark"></i>Agencja Nord</span><b>3 h 57 min</b></div>
+                <div class="bt"><span><i class="c-amber-dark"></i>Studio Atlas</span><b>1 h 15 min</b></div>
+              </div>
+              <div class="card list">
+                <span class="card-title">Dzisiaj · 5 h 12 min <span class="hbtn">Historia pracy</span></span>
+                <div class="row">
+                  <i class="c-amber"></i><span>Poprawki menu <em>· Strona WWW</em></span><span class="tag">timer</span
+                  ><b>1 h 42 min</b>
+                </div>
+                <div class="row">
+                  <i class="c-violet"></i><span>Integracja płatności <em>· Portal klienta</em></span
+                  ><span class="tag">ręcznie</span><b>2 h 15 min</b>
+                </div>
+                <div class="row">
+                  <i class="c-teal"></i><span>Planowanie sprintu <em>· Studio Atlas</em></span><span class="tag">timer</span
+                  ><b>1 h 15 min</b>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <div class="proof">
+        <ul class="wrap">
+          <li class="stat"><strong>0 zł</strong><span>za konto, zespół i raporty</span></li>
+          <li class="stat"><strong>1 280+</strong><span>testów automatycznych przy każdej zmianie</span></li>
+          <li class="stat"><strong>UE</strong><span>serwery i kopie zapasowe w OVHcloud</span></li>
+          <li class="stat"><strong>MIT</strong><span>otwarty kod, który możesz sprawdzić</span></li>
+        </ul>
+      </div>
+
+      <section class="s" id="funkcje" aria-labelledby="funkcje-title">
+        <div class="wrap">
+          <div class="s-head">
+            <span class="eyebrow">Funkcje</span>
+            <h2 id="funkcje-title">Od pierwszego wpisu do raportu dla klienta.</h2>
+            <p>Timer, wpisy ręczne, projekty, zespoły i raporty w jednej aplikacji, na komputerze i na telefonie.</p>
+          </div>
+          <div class="bento">
+            <article class="tile t-big">
+              <span class="ic"><svg class="i" aria-hidden="true"><use href="#clock" /></svg></span>
+              <h3>Czas wpisujesz tak, jak mówisz</h3>
+              <p>
+                „1h 30m”, „90 min” albo „1,5”. Wpis bez daty też zapiszesz, trafi do osobnej sumy. Z szablonami,
+                kopiowaniem wpisu i „Powtórz wczorajszy dzień” uzupełniasz dzień w kilka kliknięć.
+              </p>
+              <div class="mini" aria-hidden="true">
+                <span class="flabel">Czas trwania</span>
+                <div class="field">1h 30m <small>= 1 h 30 min</small></div>
+                <div class="seg">
+                  <span>Dziś</span><span>Wczoraj</span><span>Inny dzień</span><span class="on">Nie pamiętam daty</span>
+                </div>
+                <div class="save"><span>Zapisz 1 h 30 min</span></div>
+              </div>
+            </article>
+            <article class="tile t-2">
+              <span class="ic am"><svg class="i" aria-hidden="true"><use href="#chart" /></svg></span>
+              <h3>Raport zespołu</h3>
+              <p>
+                Filtrujesz po osobie, projekcie, tagu i zadaniu Jira. Dostajesz kartę czasu osoba × dzień i eksport z
+                tymi samymi filtrami.
+              </p>
+              <div class="exports"><span>CSV</span><span>XLSX</span><span>PDF</span></div>
+            </article>
+            <article class="tile t-2">
+              <span class="ic te"><svg class="i" aria-hidden="true"><use href="#users" /></svg></span>
+              <h3>Zespoły i role</h3>
+              <p>
+                Zespół ma właściciela, administratorów i członków. Zapraszasz linkiem, a jedna osoba może należeć do
+                kilku zespołów.
+              </p>
+              <div class="avs" aria-hidden="true">
+                <span class="av c-violet">MS</span><span class="av c-amber-dark">KW</span
+                ><span class="av c-teal-dark">AL</span><span class="av c-plum">+3</span>
+              </div>
+            </article>
+            <article class="tile t-3">
+              <span class="ic"><svg class="i" aria-hidden="true"><use href="#link" /></svg></span>
+              <h3>Integracja z Jira Cloud</h3>
+              <p>
+                Właściciel łączy zespół z witryną Jira, a każdy łączy swoje konto. Zadanie wybierasz przy timerze i
+                wpisie, a jego klucz trafia do historii, raportów i eksportów. HourForge ma do zadań dostęp tylko do
+                odczytu.
+              </p>
+              <div class="jira" aria-hidden="true">
+                <div><b>NORD-42</b>Poprawki menu · 1 h 42 min</div>
+                <div><b>NORD-57</b>Integracja płatności · 2 h 15 min</div>
+              </div>
+            </article>
+            <article class="tile t-3">
+              <span class="ic am"><svg class="i" aria-hidden="true"><use href="#shield" /></svg></span>
+              <h3>Bezpieczne konto i Twoje dane</h3>
+              <p>
+                Logowanie dwuetapowe z kodami zapasowymi, logowanie przez Google, lista zalogowanych urządzeń i
+                historia logowań. Kopię swoich danych pobierasz w ustawieniach konta.
+              </p>
+              <div class="chips" aria-hidden="true">
+                <span class="chip">Logowanie dwuetapowe</span><span class="chip">Google</span
+                ><span class="chip">Urządzenia</span><span class="chip">Kopia danych</span>
+              </div>
+            </article>
+            <article class="tile t-3">
+              <span class="ic te"><svg class="i" aria-hidden="true"><use href="#chart" /></svg></span>
+              <h3>Mój raport</h3>
+              <p>
+                Twoja praca ze wszystkich zespołów: czas według dni, projektów i zespołów oraz aktywność z ostatnich 12
+                tygodni.
+              </p>
+            </article>
+            <article class="tile t-3">
+              <span class="ic"><svg class="i" aria-hidden="true"><use href="#folder" /></svg></span>
+              <h3>Reguły zespołu</h3>
+              <p>
+                Zespół może wymagać opisu wpisu oraz tagu albo zadania Jira. Co tydzień dostajesz raport PDF e-mailem,
+                a zarządzający widzą, kto teraz pracuje.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="s" id="nowosci" aria-labelledby="nowosci-title">
+        <div class="wrap updates">
+          <div class="s-head">
+            <span class="eyebrow">Plany i nowości</span>
+            <h2 id="nowosci-title">Nowe funkcje włączam najpierw na hourforge.pl.</h2>
+            <p>Wdrażam zmianę dopiero wtedy, gdy przejdzie komplet testów automatycznych.</p>
+          </div>
+          <ol class="timeline">
+            <li class="ev next">
+              <span class="when">Planowane</span>
+              <h3>Integracja z GitHubem <span class="soon">wkrótce</span></h3>
+              <p>
+                Timer, wpis i szablon połączysz z issue albo pull requestem z repozytorium projektu, tak jak dziś z
+                zadaniem Jiry. Numer issue zobaczysz w raportach i eksportach.
+              </p>
+            </li>
+            <li class="ev next">
+              <span class="when">Planowane</span>
+              <h3>API dla agentów AI <span class="soon">wkrótce</span></h3>
+              <p>
+                Utworzysz osobisty klucz API z zakresem i datą ważności. Twój agent AI, np. Claude Code, będzie nim
+                włączał, wstrzymywał i zatrzymywał timer. Wpis dostanie oznaczenie API, a klucz odwołasz jednym
+                kliknięciem.
+              </p>
+            </li>
+            <li class="ev">
+              <time class="when" datetime="2026-11-11">11 listopada 2026</time>
+              <h3>Ekran „Moja praca”</h3>
+              <p>
+                Praca ze wszystkich zespołów na jednym ekranie, czas wpisywany jak mówisz, wpisy bez daty, tydzień jako
+                siatka dni i projektów, ciemny motyw i wersja angielska.
+              </p>
+            </li>
+            <li class="ev">
+              <time class="when" datetime="2026-11-04">4 listopada 2026</time>
+              <h3>Logowanie przez Google</h3>
+              <p>Konto zakładasz i logujesz się kontem Google.</p>
+            </li>
+            <li class="ev">
+              <time class="when" datetime="2026-10-21">21 października 2026</time>
+              <h3>Szablony i powtórzenie dnia</h3>
+              <p>Szablony wpisów, „Powtórz wczorajszy dzień” i przypomnienie o zapomnianym timerze.</p>
+            </li>
+            <li class="ev">
+              <time class="when" datetime="2026-10-20">20 października 2026</time>
+              <h3>Integracja z Jira Cloud</h3>
+              <p>Zadanie Jira wybierasz przy timerze i wpisie, a jego klucz widzisz w raportach i eksportach.</p>
+            </li>
+          </ol>
+        </div>
+
+        <div class="wrap">
+          <div class="oss" id="open-source">
+            <div>
+              <span class="eyebrow">Open source</span>
+              <h2>Możesz też postawić HourForge u siebie.</h2>
+              <p>
+                HourForge działa na licencji MIT. Pobierasz kod, zmieniasz go pod siebie i uruchamiasz w Docker
+                Compose: HTTPS, aplikacja, API, PostgreSQL i szyfrowane kopie zapasowe.
+              </p>
+              <div class="cta-row start">
+                <a class="btn btn-glass" href="https://github.com/macieserafin/hour-forge"
+                  ><svg class="i" aria-hidden="true"><use href="#branch" /></svg>Kod na GitHubie</a
+                >
+                <a class="btn btn-glass" href="https://github.com/macieserafin/hour-forge/blob/main/docs/self-hosting.md"
+                  >Instrukcja instalacji</a
+                >
+              </div>
+              <p class="fair">
+                Licencja MIT pozwala Ci wziąć ten kod, zmienić go i na nim zarabiać,
+                <b>o ile zostawisz informację o autorze i licencji</b>. Oryginalny HourForge rozwijam na hourforge.pl.
+                Strony o tej nazwie w innych domenach prowadzi ktoś inny.
+              </p>
+            </div>
+            <div class="term" aria-label="Polecenia instalacji">
+              <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
+              <code><span class="p">$</span> cd hour-forge/deploy</code>
+              <code><span class="p">$</span> cp .env.example .env</code>
+              <code><span class="p">$</span> cp backend.env.example backend.env</code>
+              <code><span class="p">$</span> docker compose up -d --build</code>
+              <code class="c"># najpierw wpisz domenę, hasła i serwer poczty</code>
+            </div>
+          </div>
+        </div>
+
+        <div class="wrap">
+          <div class="goal" id="cel">
+            <div>
+              <span class="eyebrow">Mój cel</span>
+              <h2>Dokąd zmierzam z HourForge</h2>
+            </div>
+            <div>
+              <p>
+                Chcę, żeby przy pracy z agentem AI ewidencja czasu robiła się sama. Agent włączy, przełączy i zatrzyma
+                timer przy każdym zadaniu, także wtedy, gdy kilka agentów pracuje równolegle.
+              </p>
+              <p>
+                Aplikacja dla ludzi zostanie na pierwszym miejscu. Ty zdecydujesz, ile ewidencji oddasz agentowi, a
+                każdy jego wpis poprawisz ręcznie.
+              </p>
+              <p class="goal-note">Tej funkcji jeszcze nie ma. Pierwszym krokiem jest API z listy planowanych zmian powyżej.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="final" aria-labelledby="final-title">
+        <div class="wrap">
+          <h2 id="final-title">Pierwszy timer włączysz zaraz po rejestracji.</h2>
+          <p>Konto na hourforge.pl jest darmowe. Rejestrujesz się adresem e-mail albo kontem Google.</p>
+          <a class="btn btn-dark" href="/register"
+            >Załóż darmowe konto <svg class="i" aria-hidden="true"><use href="#arrow" /></svg
+          ></a>
+        </div>
+      </section>
+    </main>
+
+    <footer class="bottom">
+      <div class="wrap">
+        <span>© 2026 HourForge · Maciej Serafin</span>
+        <nav aria-label="Dokumenty">
+          <a href="/privacy">Polityka prywatności</a>
+          <a href="/terms">Regulamin</a>
+          <a href="/subprocessors">Podprocesorzy</a>
+          <a href="https://github.com/macieserafin/hour-forge">GitHub</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>
