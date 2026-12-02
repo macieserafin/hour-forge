@@ -13,6 +13,12 @@ This guide gets you from a fresh clone to a running copy with tests passing. To 
 
 The Maven wrapper (`backend/mvnw`) downloads Maven. You need no other global tools.
 
+Maven itself, the dependencies and the plugins come from Google's copy of Maven Central
+(`maven-central.storage-download.googleapis.com`). Maven Central limits downloads from shared addresses, such as CI
+runners, and answers [HTTP 429](https://central.sonatype.org/faq/429-error/). The copy syncs a few times a day, so
+Maven fetches a dependency released only hours ago from Maven Central itself. The wrapper has no such fallback: after
+a Maven version update, wait until the copy has the new version.
+
 ## Run the API and the web app
 
 Start PostgreSQL and a development mail server. Mailpit catches every e-mail the API sends.

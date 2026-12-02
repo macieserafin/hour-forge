@@ -32,6 +32,22 @@
     <properties>
         <java.version>21</java.version>
     </properties>
+    <!-- Google's copy of Maven Central comes first; Maven asks Central itself only for what the copy lacks yet (it syncs
+         a few times a day). Central limits shared addresses such as CI runners (HTTP 429, docs/development.md). -->
+    <repositories>
+        <repository>
+            <id>google-maven-central</id>
+            <url>https://maven-central.storage-download.googleapis.com/maven2/</url>
+            <snapshots><enabled>false</enabled></snapshots>
+        </repository>
+    </repositories>
+    <pluginRepositories>
+        <pluginRepository>
+            <id>google-maven-central</id>
+            <url>https://maven-central.storage-download.googleapis.com/maven2/</url>
+            <snapshots><enabled>false</enabled></snapshots>
+        </pluginRepository>
+    </pluginRepositories>
     <dependencies>
         <dependency>
             <groupId>org.springframework.boot</groupId>
