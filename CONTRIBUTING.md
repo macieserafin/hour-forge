@@ -34,6 +34,7 @@ A maintainer reviews each pull request. CI must pass before merge.
 | `backend` | `./mvnw verify` in `backend` (Docker must run) |
 | `frontend` | `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` in `frontend` |
 | User flows | `npm run test:e2e -- --project=desktop <file>` for the flows you changed |
+| Public pages and SEO | `docker build -t hourforge-frontend:ci frontend`, then `bash deploy/tests/caddy-test.sh hourforge-frontend:ci` from the repository root (Linux with Node.js) |
 | Database schema | A new Flyway migration; never edit or delete one that is already on `main`. Mark a migration that the previous version cannot run with on its first line (below) |
 | `deploy`, `docs` | Check that commands and links still work; `bash deploy/tests/deploy-test.sh` and `bash deploy/tests/auto-deploy-test.sh` (Linux) |
 
