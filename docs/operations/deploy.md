@@ -8,6 +8,10 @@ The server keeps a clone of this repository (for example `/opt/hourforge`) with 
 `deploy/backend.env` and `deploy/monitoring/alertmanager.yml`, which Git ignores. CI publishes the images of every commit
 of `main` to GHCR, tagged with the commit SHA.
 
+The public instance sets `HOURFORGE_SEARCH_INDEXING=on` in `deploy/.env`. Without it Caddy marks every page `noindex`
+and serves no sitemap, which is the default for [self-hosted instances](../self-hosting.md#settings). The deployment
+never changes this line, so set it before the first deployment of a version that reads it.
+
 ## With the deployment script
 
 **Read the release notes** first. Then deploy the commit, giving its full SHA:

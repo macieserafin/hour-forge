@@ -26,6 +26,7 @@ services:
         condition: service_healthy
     environment:
       HOURFORGE_DOMAIN: ${HOURFORGE_DOMAIN:?Set HOURFORGE_DOMAIN in .env}
+      HOURFORGE_SEARCH_INDEXING: ${HOURFORGE_SEARCH_INDEXING:-off}
     ports:
       - "80:80"
       - "443:443"
