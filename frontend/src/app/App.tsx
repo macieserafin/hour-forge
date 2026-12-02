@@ -303,7 +303,6 @@ export function App() {
       <Route path="/whats-new" element={<Legacy />} />
       <Route path="/account" element={<Legacy />} />
       <Route path="/operator" element={<Legacy />} />
-      <Route path="/" element={user ? <Navigate to={HOME} replace /> : <Navigate to="/login" replace />} />
       <Route
         path="*"
         element={
