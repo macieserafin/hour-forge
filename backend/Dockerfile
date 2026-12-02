@@ -8,9 +8,11 @@ COPY .mvn/ .mvn/
 COPY mvnw pom.xml ./
 # A Windows checkout may give the wrapper CRLF line endings.
 RUN sed -i 's/\r$//' mvnw && chmod +x mvnw
-RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -q dependency:go-offline
+# The dependencies go into a layer, not a cache mount: CI keeps the layers between runs (cache of type gha), so the
+# build fetches nothing from Maven Central until pom.xml or the wrapper changes.
+RUN ./mvnw -B -q dependency:go-offline
 COPY src/ src/
-RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -q -DskipTests package \
+RUN ./mvnw -B -q -DskipTests package \
     && cp target/hour-forge-*.jar /app.jar
 # Layers ordered from the least to the most often changed, so an update of the code alone reuses the dependency layers.
 RUN java -Djarmode=tools -jar /app.jar extract --layers --destination /extracted

@@ -101,7 +101,15 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-          cache: maven
+      # A cache of its own: this job builds the backend with -DskipTests, so a Maven cache it saved under the key of
+      # setup-java's `cache: maven` would lack the test plugins, and the backend job would fetch them from Maven
+      # Central on every run (and fail when Central answers 429). The backend job alone writes that cache.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+          key: maven-e2e-${{ runner.os }}-${{ hashFiles('backend/pom.xml', 'backend/.mvn/wrapper/maven-wrapper.properties') }}
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
@@ -194,11 +202,22 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v7
-      - name: Build
+      - uses: docker/setup-buildx-action@v4
+      # The backend layers are kept between runs, so its dependencies are not fetched from Maven Central each time.
+      # The frontend and backup images are built without a cache: their `apk upgrade` must run at every build.
+      - name: Build the backend
+        uses: docker/build-push-action@v7
+        with:
+          context: backend
+          tags: hourforge-backend:ci
+          load: true
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,scope=backend,mode=max
+      # --load: the builder set up above keeps its images to itself unless told to hand them to Docker for the scan.
+      - name: Build the frontend and backup
         run: |
-          docker build -t hourforge-backend:ci backend
-          docker build -t hourforge-frontend:ci frontend
-          docker build -t hourforge-backup:ci deploy/backup
+          docker build --load -t hourforge-frontend:ci frontend
+          docker build --load -t hourforge-backup:ci deploy/backup
       - name: Scan (High and Critical with a fix block the build)
         run: |
           for image in hourforge-backend:ci hourforge-frontend:ci hourforge-backup:ci; do
