@@ -14,6 +14,7 @@ import java.util.stream.Stream;
 @Service
 public class LoginAttemptService {
     private static final Logger log = LoggerFactory.getLogger(LoginAttemptService.class);
+    private static final String USER_PREFIX = "user:";
 
     private final RateLimiter limiter;
     private final RateLimitProperties limits;
@@ -33,12 +34,15 @@ public class LoginAttemptService {
 
     public void recordFailure(String email, String ip) {
         var account = accountIdentity(email);
-        log.info("Failed login: email={}, ip={}", printable(normalize(email)), printable(ip));
+        // Never the typed address: people sometimes type their password into that field. An existing account is named
+        // by its id; anything else only as "unknown".
+        var logged = loggedAccount(account);
+        log.info("Failed login: account={}, ip={}", logged, printable(ip));
         boolean blocked = limiter.recordFailure(accountIpKey(account, ip), limits.loginAccountIp());
         blocked |= limiter.recordFailure(ipKey(ip), limits.loginIp());
         blocked |= limiter.recordFailure(accountKey(account), limits.loginAccount());
         if (blocked) {
-            log.warn("Login temporarily blocked after repeated failures: email={}, ip={}", printable(normalize(email)), printable(ip));
+            log.warn("Login temporarily blocked after repeated failures: account={}, ip={}", logged, printable(ip));
         }
     }
 
@@ -56,12 +60,16 @@ public class LoginAttemptService {
         return email == null ? "" : EmailAddress.normalize(email);
     }
 
+    private static String loggedAccount(String account) {
+        return account.startsWith(USER_PREFIX) ? account : "unknown";
+    }
+
     private String accountIdentity(String email) {
         var normalized = normalize(email);
         // The same database comparison identifies the account for both authentication and throttling.
         // Separate prefixes keep arbitrary input from colliding with a user's id.
         return users.findByEmailIgnoreCase(normalized)
-                .map(user -> "user:" + user.getId())
+                .map(user -> USER_PREFIX + user.getId())
                 .orElse("email:" + normalized);
     }
 

@@ -1,15 +1,19 @@
 package pl.macieserafin.hourforge.image;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import pl.macieserafin.hourforge.security.TooManyRequestsException;
 import pl.macieserafin.hourforge.team.TeamManagementService;
 import pl.macieserafin.hourforge.user.UserRepository;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.util.UUID;
+import java.util.concurrent.Semaphore;
 
 /**
  * Profile pictures and team logos. A picture is shown only to people who share a team with its owner (or to the
@@ -17,13 +21,20 @@ import java.util.UUID;
  */
 @Service
 public class PictureService {
+    static final Duration RETRY_WHEN_BUSY = Duration.ofSeconds(5);
+
+    /** Pictures decoded at once in this instance ({@code app.pictures.max-concurrent}); more wait for a 429. */
+    private final Semaphore decoding;
     private final ImageStore images;
     private final UserRepository users;
     private final TeamManagementService teams;
     private final JdbcTemplate jdbc;
     private final Clock clock;
 
-    public PictureService(ImageStore images, UserRepository users, TeamManagementService teams, JdbcTemplate jdbc, Clock clock) {
+    public PictureService(ImageStore images, UserRepository users, TeamManagementService teams, JdbcTemplate jdbc, Clock clock,
+                          @Value("${app.pictures.max-concurrent:2}") int maxConcurrent) {
+        if (maxConcurrent < 1) throw new IllegalArgumentException("app.pictures.max-concurrent must be at least 1");
+        this.decoding = new Semaphore(maxConcurrent);
         this.images = images;
         this.users = users;
         this.teams = teams;
@@ -77,11 +88,14 @@ public class PictureService {
                 """, Boolean.class, first, second));
     }
 
-    private static byte[] process(byte[] upload) {
+    private byte[] process(byte[] upload) {
+        if (!decoding.tryAcquire()) throw new TooManyRequestsException(RETRY_WHEN_BUSY);
         try {
             return ImageProcessor.squareJpeg(upload);
         } catch (ImageProcessor.InvalidImageException exception) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage());
+        } finally {
+            decoding.release();
         }
     }
 }

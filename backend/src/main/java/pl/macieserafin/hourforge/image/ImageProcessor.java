@@ -15,7 +15,9 @@ import java.util.Set;
 /**
  * Turns an uploaded picture into the only form that is stored: a 256x256 JPEG drawn from the decoded pixels. Nothing
  * of the original file survives (no EXIF location, no comments, no trailing data), and the size is checked before
- * the pixels are decoded, so a small file that claims a huge image cannot exhaust memory.
+ * the pixels are decoded, so a small file that claims a huge image cannot exhaust memory. Large pictures are decoded
+ * subsampled, so the memory needed follows the stored size and not the upload: a 4096 x 4096 PNG with 16 bits per
+ * channel takes a few megabytes instead of 128 MB.
  */
 public final class ImageProcessor {
     public static final int MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
@@ -54,13 +56,25 @@ public final class ImageProcessor {
                 int width = reader.getWidth(0);
                 int height = reader.getHeight(0);
                 if (width < 1 || height < 1 || width > MAX_SIDE || height > MAX_SIDE) throw new InvalidImageException("At most 4096 x 4096 pixels");
-                return reader.read(0);
+                var parameters = reader.getDefaultReadParam();
+                int step = subsampling(width, height);
+                // The same step on both axes keeps the proportions, so the centre square stays a square.
+                if (step > 1) parameters.setSourceSubsampling(step, step, 0, 0);
+                return reader.read(0, parameters);
             } finally {
                 reader.dispose();
             }
         } catch (IOException | RuntimeException exception) {
             throw new InvalidImageException("The picture cannot be read");
         }
+    }
+
+    /**
+     * Every how many pixels one is read: as many as keep the shorter side at least {@link #SIZE}, so the decoded
+     * picture is never much larger than what is stored.
+     */
+    static int subsampling(int width, int height) {
+        return Math.max(1, Math.min(width, height) / SIZE);
     }
 
     /** Halves the size while it is more than twice too big, then draws the final size: smooth without a library. */

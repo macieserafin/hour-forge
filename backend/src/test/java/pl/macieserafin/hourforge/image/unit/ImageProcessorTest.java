@@ -5,6 +5,10 @@ import pl.macieserafin.hourforge.image.ImageProcessor;
 
 import javax.imageio.ImageIO;
 import java.awt.Color;
+import java.awt.Transparency;
+import java.awt.color.ColorSpace;
+import java.awt.image.ComponentColorModel;
+import java.awt.image.DataBuffer;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -66,6 +70,23 @@ class ImageProcessorTest {
         var huge = encode(new BufferedImage(5000, 5000, BufferedImage.TYPE_BYTE_BINARY), "png");
         assertThat(huge.length).isLessThan(ImageProcessor.MAX_UPLOAD_BYTES);
         assertRefused(huge);
+    }
+
+    @Test
+    void decodesALargeDeepPictureWithoutHoldingAllOfItsPixels() throws Exception {
+        // 4096 x 4096 RGBA with 16 bits per channel: about 130 KB as a file, 128 MB once fully decoded.
+        var model = new ComponentColorModel(ColorSpace.getInstance(ColorSpace.CS_sRGB), true, false, Transparency.TRANSLUCENT,
+                DataBuffer.TYPE_USHORT);
+        var deep = encode(new BufferedImage(model, model.createCompatibleWritableRaster(4096, 4096), false, null), "png");
+        assertThat(deep.length).isLessThan(ImageProcessor.MAX_UPLOAD_BYTES);
+        var threads = (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
+        var before = threads.getCurrentThreadAllocatedBytes();
+
+        var result = ImageIO.read(new ByteArrayInputStream(ImageProcessor.squareJpeg(deep)));
+
+        var allocated = threads.getCurrentThreadAllocatedBytes() - before;
+        assertThat(result.getWidth()).isEqualTo(256);
+        assertThat(allocated).as("bytes allocated while decoding").isLessThan(48L * 1024 * 1024);
     }
 
     private static void assertRefused(byte[] upload) {

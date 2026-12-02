@@ -6,6 +6,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -39,6 +40,7 @@ import pl.macieserafin.hourforge.security.SessionVersionFilter;
 import pl.macieserafin.hourforge.security.RateLimitProperties;
 import pl.macieserafin.hourforge.security.TooManyRequestsException;
 import pl.macieserafin.hourforge.session.ActivityFilter;
+import pl.macieserafin.hourforge.session.SessionLifetimeFilter;
 import pl.macieserafin.hourforge.session.SignInCompletion;
 import pl.macieserafin.hourforge.twofactor.TwoFactorSignIn;
 import pl.macieserafin.hourforge.session.SessionConfig;
@@ -46,6 +48,7 @@ import pl.macieserafin.hourforge.user.UserRepository;
 
 import java.io.IOException;
 import java.time.Clock;
+import java.time.Duration;
 
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(RateLimitProperties.class)
@@ -63,7 +66,8 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(HttpSecurity http, LoginAttemptService loginAttempts,
                                             UserCredentialRepository credentials, SignInCompletion signIns,
                                             TwoFactorSignIn twoFactor, UserRepository users, Clock clock,
-                                            ObjectProvider<GoogleSignIn> googleSignIn) throws Exception {
+                                            ObjectProvider<GoogleSignIn> googleSignIn,
+                                            @Value("${app.session.max-lifetime:30d}") Duration sessionMaxLifetime) throws Exception {
         // Without GOOGLE_CLIENT_ID there is no GoogleSignIn bean: no OAuth2 filter is added and both addresses answer 404.
         var google = googleSignIn.getIfAvailable();
         if (google != null) {
@@ -103,7 +107,9 @@ public class SecurityConfig {
                 // After CSRF validation, before credentials are checked: a blocked login never reaches BCrypt.
                 .addFilterBefore(new LoginRateLimitFilter(loginAttempts), UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(new SessionVersionFilter(credentials), AuthorizationFilter.class)
-                .addFilterAfter(new ActivityFilter(users, clock), SessionVersionFilter.class)
+                // Then the absolute limit of a sign-in; only a session that is still valid counts as activity.
+                .addFilterAfter(new SessionLifetimeFilter(clock, sessionMaxLifetime), SessionVersionFilter.class)
+                .addFilterAfter(new ActivityFilter(users, clock), SessionLifetimeFilter.class)
                 .formLogin(form -> form
                         .loginPage(LOGIN_URL)
                         .loginProcessingUrl(LOGIN_URL)

@@ -1,5 +1,8 @@
 package pl.macieserafin.hourforge.security.unit;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import java.time.Duration;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -7,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.LoggerFactory;
 import pl.macieserafin.hourforge.security.LoginAttemptService;
 import pl.macieserafin.hourforge.security.RateLimitProperties;
 import pl.macieserafin.hourforge.security.RateLimiter;
@@ -64,5 +68,30 @@ class LoginAttemptServiceTest {
         attempts.recordFailure("unknown@example.test", "ip");
         assertThat(attempts.blockedFor("Unknown@Example.Test", "ip")).isPresent();
         assertThat(attempts.blockedFor("someone-else@example.test", "ip")).isEmpty();
+    }
+
+    @Test
+    void theLogNamesAnAccountByItsIdAndNeverRepeatsWhatWasTyped() {
+        var account = user();
+        org.mockito.Mockito.lenient().when(users.findByEmailIgnoreCase(org.mockito.ArgumentMatchers.anyString())).thenReturn(Optional.empty());
+        when(users.findByEmailIgnoreCase("known@example.test")).thenReturn(Optional.of(account));
+        var logger = (Logger) LoggerFactory.getLogger(LoginAttemptService.class);
+        var logged = new ListAppender<ILoggingEvent>();
+        logged.start();
+        logger.addAppender(logged);
+        try {
+            // A password typed into the address field must not reach the log.
+            attempts.recordFailure("Secret-Password-2026", "ip");
+            attempts.recordFailure("known@example.test", "ip");
+            attempts.recordFailure("known@example.test", "ip");
+        } finally {
+            logger.detachAppender(logged);
+        }
+
+        var lines = logged.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
+        assertThat(lines).isNotEmpty().noneMatch(line -> line.contains("Secret-Password-2026") || line.contains("known@example.test"));
+        assertThat(lines.get(0)).contains("account=unknown");
+        assertThat(lines.get(1)).contains("account=user:" + account.getId());
+        assertThat(lines).anyMatch(line -> line.startsWith("Login temporarily blocked") && line.contains("user:" + account.getId()));
     }
 }
