@@ -87,7 +87,7 @@ export default async function globalSetup() {
     const smtpPort = await mapped('1025')
     const mailApiPort = await mapped('8025')
     if (process.platform === 'win32') {
-      await exec('cmd.exe', ['/d', '/s', '/c', 'mvnw.cmd -q -DskipTests package'], {
+      await exec('cmd.exe', ['/d', '/s', '/c', '.\\mvnw.cmd -q -DskipTests package'], {
         cwd: backendPath,
         maxBuffer: 8 * 1024 * 1024,
       })

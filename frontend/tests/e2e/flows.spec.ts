@@ -39,8 +39,10 @@ test('a person without a team creates a team, adds a project separately, tracks 
   await expect(measure.getByRole('button', { name: /Praca dyplomowa/ })).toBeVisible()
   await measure.getByRole('button', { name: 'Rozpocznij', exact: true }).click()
   await expect(measure.getByRole('timer')).toBeVisible()
-  await page.waitForTimeout(1500)
-  await measure.getByRole('button', { name: 'Zakończ i zapisz' }).click()
+  // The server refuses a timer shorter than one second; the button turns on once a whole second has passed.
+  const stop = measure.getByRole('button', { name: 'Zakończ i zapisz' })
+  await expect(stop).toBeEnabled()
+  await stop.click()
   await expect(page.getByRole('status').filter({ hasText: /Zapisano .* w projekcie Praca dyplomowa/ })).toBeVisible()
 
   await page.getByRole('button', { name: 'Dodaj czas', exact: true }).click()
