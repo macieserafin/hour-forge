@@ -147,7 +147,8 @@ class FlywayMigrationIT {
                     assertThat(result.next()).isTrue();
                     assertThat(result.getBoolean(1)).isTrue();
                 }
-                upgraded = Flyway.configure().dataSource(database.getJdbcUrl(), database.getUsername(), database.getPassword()).load();
+                upgraded = Flyway.configure().dataSource(database.getJdbcUrl(), database.getUsername(), database.getPassword())
+                        .target("39").load();
                 // V39 adds the outbox of e-mails, empty; an attachment needs its name, type and content together.
                 assertThat(upgraded.migrate().migrationsExecuted).isOne();
                 try (var result = statement.executeQuery("SELECT count(*) FROM outgoing_emails")) {
@@ -160,6 +161,19 @@ class FlywayMigrationIT {
                         VALUES (gen_random_uuid(), 'a@example.test', 's', 't', 'h', 'TRANSACTIONAL', 'report.pdf',
                                 CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
                         """)).isInstanceOf(java.sql.SQLException.class).hasMessageContaining("ck_outgoing_emails_attachment");
+                upgraded = Flyway.configure().dataSource(database.getJdbcUrl(), database.getUsername(), database.getPassword()).load();
+                // V40 adds the browsers that finished a sign-in, empty; they go with their account.
+                assertThat(upgraded.migrate().migrationsExecuted).isOne();
+                try (var result = statement.executeQuery("SELECT count(*) FROM known_devices")) {
+                    assertThat(result.next()).isTrue();
+                    assertThat(result.getInt(1)).isZero();
+                }
+                try (var result = statement.executeQuery("""
+                        SELECT confdeltype = 'c' FROM pg_constraint
+                        WHERE conrelid = 'known_devices'::regclass AND contype = 'f'""")) {
+                    assertThat(result.next()).isTrue();
+                    assertThat(result.getBoolean(1)).isTrue();
+                }
                 upgraded.validate();
                 try (var result = statement.executeQuery("SELECT work_date, duration_seconds FROM time_entries")) {
                     assertThat(result.next()).isTrue();

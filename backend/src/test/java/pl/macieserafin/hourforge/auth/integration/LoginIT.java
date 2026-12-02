@@ -17,6 +17,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import pl.macieserafin.hourforge.auth.UserCredential;
 import pl.macieserafin.hourforge.auth.UserCredentialRepository;
+import pl.macieserafin.hourforge.session.KnownDevices;
 import pl.macieserafin.hourforge.support.ApiIntegrationTestSupport;
 import pl.macieserafin.hourforge.support.PasswordlessAccounts;
 import pl.macieserafin.hourforge.user.User;
@@ -86,6 +87,19 @@ class LoginIT extends ApiIntegrationTestSupport {
                 .andExpect(status().isNoContent());
         assertThat(session.sessionId()).isNull();
         mvc.perform(get(profilePath).cookie(signedIn)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void aSessionNobodySignedInWithLastsHalfAnHourAndASignInGivesItTheNormalLimit() throws Exception {
+        var session = new BrowserSession(mvc);
+        csrfToken(session);
+        assertThat(sessions.findById(session.sessionId()).getMaxInactiveInterval()).isEqualTo(java.time.Duration.ofMinutes(30));
+
+        session.login(EMAIL, PASSWORD).andExpect(status().isNoContent());
+        assertThat(sessions.findById(session.sessionId()).getMaxInactiveInterval()).isEqualTo(java.time.Duration.ofHours(8));
+        // Asking for a token while signed in does not shorten the session.
+        csrfToken(session);
+        assertThat(sessions.findById(session.sessionId()).getMaxInactiveInterval()).isEqualTo(java.time.Duration.ofHours(8));
     }
 
     @Test
@@ -182,6 +196,28 @@ class LoginIT extends ApiIntegrationTestSupport {
     }
 
     @Test
+    void wrongPasswordsFromElsewhereDoNotKeepTheOwnerOutOfABrowserTheySignedInOn() throws Exception {
+        var signedIn = login(PASSWORD, "10.9.0.1").andExpect(status().isNoContent()).andReturn().getResponse();
+        var device = signedIn.getCookie(KnownDevices.COOKIE_NAME);
+        assertThat(device).isNotNull();
+        assertThat(device.isHttpOnly()).isTrue();
+        assertThat(device.getPath()).isEqualTo("/api/auth/login");
+        assertThat(signedIn.getHeaders("Set-Cookie")).anyMatch(cookie -> cookie.startsWith(KnownDevices.COOKIE_NAME) && cookie.contains("SameSite=Strict"));
+        // Only a hash of the cookie is stored.
+        assertThat(jdbc.queryForList("select token_hash from known_devices where user_id = ?", String.class, user.getId()))
+                .hasSize(1).doesNotContain(device.getValue());
+
+        // Fifty wrong passwords from many addresses, four from each: under every limit but the account's own.
+        for (int attempt = 0; attempt < 50; attempt++) {
+            login("wrong-" + attempt, "10.8.0." + attempt / 4).andExpect(status().isUnauthorized());
+        }
+        login(PASSWORD, "10.9.0.2").andExpect(status().isTooManyRequests());
+        login(PASSWORD, "10.9.0.2", new jakarta.servlet.http.Cookie(KnownDevices.COOKIE_NAME, "A".repeat(43)))
+                .andExpect(status().isTooManyRequests());
+        login(PASSWORD, "10.9.0.3", device).andExpect(status().isNoContent());
+    }
+
+    @Test
     void successfulLoginResetsFailuresOfThatAccountAndAddress() throws Exception {
         for (int attempt = 0; attempt < 4; attempt++) login("wrong-" + attempt, "10.0.0.3").andExpect(status().isUnauthorized());
         login(PASSWORD, "10.0.0.3").andExpect(status().isNoContent());
@@ -232,10 +268,12 @@ class LoginIT extends ApiIntegrationTestSupport {
         new BrowserSession(mvc).login(user.getEmail(), PASSWORD).andExpect(status().isTooManyRequests());
     }
 
-    private ResultActions login(String password, String address) throws Exception {
+    private ResultActions login(String password, String address, jakarta.servlet.http.Cookie... cookies) throws Exception {
         var session = new BrowserSession(mvc);
-        return session.perform(post("/api/auth/login")
-                .with(request -> { request.setRemoteAddr(address); return request; })
+        var request = post("/api/auth/login");
+        if (cookies.length > 0) request.cookie(cookies);
+        return session.perform(request
+                .with(sent -> { sent.setRemoteAddr(address); return sent; })
                 .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                 .header("X-CSRF-TOKEN", csrfToken(session))
                 .param("email", EMAIL).param("password", password));

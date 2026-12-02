@@ -40,6 +40,7 @@ import pl.macieserafin.hourforge.security.SessionVersionFilter;
 import pl.macieserafin.hourforge.security.RateLimitProperties;
 import pl.macieserafin.hourforge.security.TooManyRequestsException;
 import pl.macieserafin.hourforge.session.ActivityFilter;
+import pl.macieserafin.hourforge.session.KnownDevices;
 import pl.macieserafin.hourforge.session.SessionLifetimeFilter;
 import pl.macieserafin.hourforge.session.SignInCompletion;
 import pl.macieserafin.hourforge.twofactor.TwoFactorSignIn;
@@ -65,7 +66,7 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, LoginAttemptService loginAttempts,
                                             UserCredentialRepository credentials, SignInCompletion signIns,
-                                            TwoFactorSignIn twoFactor, UserRepository users, Clock clock,
+                                            TwoFactorSignIn twoFactor, UserRepository users, Clock clock, KnownDevices knownDevices,
                                             ObjectProvider<GoogleSignIn> googleSignIn,
                                             @Value("${app.session.max-lifetime:30d}") Duration sessionMaxLifetime) throws Exception {
         // Without GOOGLE_CLIENT_ID there is no GoogleSignIn bean: no OAuth2 filter is added and both addresses answer 404.
@@ -105,7 +106,7 @@ public class SecurityConfig {
                         .authenticationEntryPoint((request, response, exception) ->
                                 response.setStatus(HttpServletResponse.SC_UNAUTHORIZED)))
                 // After CSRF validation, before credentials are checked: a blocked login never reaches BCrypt.
-                .addFilterBefore(new LoginRateLimitFilter(loginAttempts), UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(new LoginRateLimitFilter(loginAttempts, knownDevices), UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(new SessionVersionFilter(credentials), AuthorizationFilter.class)
                 // Then the absolute limit of a sign-in; only a session that is still valid counts as activity.
                 .addFilterAfter(new SessionLifetimeFilter(clock, sessionMaxLifetime), SessionVersionFilter.class)
@@ -143,11 +144,12 @@ public class SecurityConfig {
                                 response.getWriter().write("{\"code\":\"TWO_FACTOR_REQUIRED\"}");
                                 return;
                             }
-                            signIns.complete(request, userId, remembered);
+                            signIns.complete(request, response, userId, remembered);
                             response.setStatus(HttpServletResponse.SC_NO_CONTENT);
                         })
                         .failureHandler((request, response, exception) -> {
-                            loginAttempts.recordFailure(request.getParameter(EMAIL_PARAMETER), request.getRemoteAddr());
+                            loginAttempts.recordFailure(request.getParameter(EMAIL_PARAMETER), request.getRemoteAddr(),
+                                    knownDevices.knownUser(request));
                             signIns.failPassword(request, request.getParameter(EMAIL_PARAMETER));
                             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                         })
@@ -191,9 +193,11 @@ public class SecurityConfig {
     // Not a bean: a Filter bean would also be registered in the servlet container outside the security chain.
     private static final class LoginRateLimitFilter extends OncePerRequestFilter {
         private final LoginAttemptService loginAttempts;
+        private final KnownDevices knownDevices;
 
-        private LoginRateLimitFilter(LoginAttemptService loginAttempts) {
+        private LoginRateLimitFilter(LoginAttemptService loginAttempts, KnownDevices knownDevices) {
             this.loginAttempts = loginAttempts;
+            this.knownDevices = knownDevices;
         }
 
         @Override
@@ -204,7 +208,8 @@ public class SecurityConfig {
         @Override
         protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
                 throws ServletException, IOException {
-            var blocked = loginAttempts.blockedFor(request.getParameter(EMAIL_PARAMETER), request.getRemoteAddr());
+            var blocked = loginAttempts.blockedFor(request.getParameter(EMAIL_PARAMETER), request.getRemoteAddr(),
+                    knownDevices.knownUser(request));
             if (blocked.isPresent()) {
                 response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
                 response.setHeader(HttpHeaders.RETRY_AFTER, Long.toString(TooManyRequestsException.retryAfterSeconds(blocked.get())));

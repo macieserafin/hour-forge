@@ -12,11 +12,17 @@ import pl.macieserafin.hourforge.operator.OperatorAccess;
 import pl.macieserafin.hourforge.security.AppUserPrincipal;
 import pl.macieserafin.hourforge.user.UserRepository;
 
+import jakarta.servlet.http.HttpServletRequest;
+
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
 @RestController
 public class AuthController {
+    /** Idle limit of a session nobody has signed in with yet: enough to fill in the sign-in or registration form. */
+    public static final Duration ANONYMOUS_SESSION_FOR = Duration.ofMinutes(30);
+
     private final UserRepository users;
     private final OperatorAccess operators;
     private final SignInMethodLookup signInMethods;
@@ -28,8 +34,13 @@ public class AuthController {
     }
 
     @GetMapping("/api/auth/csrf")
-    public CsrfResponse csrf(CsrfToken csrf) {
-        return new CsrfResponse(csrf.getToken(), csrf.getHeaderName(), csrf.getParameterName());
+    public CsrfResponse csrf(CsrfToken csrf, @AuthenticationPrincipal AppUserPrincipal principal, HttpServletRequest request) {
+        var response = new CsrfResponse(csrf.getToken(), csrf.getHeaderName(), csrf.getParameterName());
+        // Anyone can create a stored session here; one nobody signs in with is gone after a short while instead of
+        // eight hours. A sign-in sets the normal limit again (SignInCompletion).
+        var session = request.getSession(false);
+        if (principal == null && session != null) session.setMaxInactiveInterval((int) ANONYMOUS_SESSION_FOR.toSeconds());
+        return response;
     }
 
     @GetMapping({"/me", "/api/me"})

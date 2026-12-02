@@ -23,6 +23,8 @@ public class RateLimiter {
     private final Clock clock;
     private final Map<String, Deque<Instant>> events = new HashMap<>();
     private final Map<String, Instant> blockedUntil = new HashMap<>();
+    /** How many blocks in a row a key has had since its last reset, for limits whose block grows. */
+    private final Map<String, Integer> strikes = new HashMap<>();
 
     public RateLimiter(Clock clock) {
         this.clock = clock;
@@ -52,6 +54,26 @@ public class RateLimiter {
         return true;
     }
 
+    /**
+     * As {@link #recordFailure}, but each block after the first lasts twice as long as the one before, up to
+     * {@code longest}, until the key is reset. Returns the length of the block this failure started, if it started one.
+     */
+    public synchronized Optional<Duration> recordGrowingFailure(String key, RateLimitProperties.Limit limit, Duration longest) {
+        var block = Objects.requireNonNull(limit.block(), "Failure limits need a block duration");
+        var now = clock.instant();
+        var recent = recent(key, limit.window(), now);
+        recent.addLast(now);
+        if (recent.size() < limit.max()) return Optional.empty();
+        events.remove(key);
+        if (!strikes.containsKey(key) && strikes.size() >= MAX_KEYS) strikes.clear();
+        int strike = strikes.merge(key, 1, Integer::sum);
+        var length = block;
+        for (int i = 1; i < strike && length.compareTo(longest) < 0; i++) length = length.multipliedBy(2);
+        if (length.compareTo(longest) > 0) length = longest;
+        blockedUntil.put(key, now.plus(length));
+        return Optional.of(length);
+    }
+
     /** Counts an operation, or returns the time after which it may be retried when the limit is reached. */
     public synchronized Optional<Duration> tryAcquire(String key, RateLimitProperties.Limit limit) {
         var now = clock.instant();
@@ -66,16 +88,18 @@ public class RateLimiter {
     public synchronized void reset(String key) {
         events.remove(key);
         blockedUntil.remove(key);
+        strikes.remove(key);
     }
 
     public synchronized void clear() {
         events.clear();
         blockedUntil.clear();
+        strikes.clear();
     }
 
     /** Number of keys currently held in memory (diagnostics and tests). */
     public synchronized int trackedKeys() {
-        return events.size() + blockedUntil.size();
+        return events.size() + blockedUntil.size() + strikes.size();
     }
 
     private Deque<Instant> recent(String key, Duration window, Instant now) {

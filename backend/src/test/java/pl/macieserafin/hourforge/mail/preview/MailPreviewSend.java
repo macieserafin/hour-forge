@@ -100,6 +100,7 @@ class MailPreviewSend {
         account.sendNewDeviceSignIn(ala, new DeviceInfo("Chrome 142", "Android", "91.1.x.x", "Kraków, Polska"), Instant.now());
         account.sendTwoFactorChanged(ala, true);
         account.sendTwoFactorChanged(ala, false);
+        account.sendTwoFactorGuessed(ala, Instant.now());
         account.sendInactivityWarning(ala, Instant.now().plus(Duration.ofDays(30)));
         account.sendInactiveOwner(ala, team.getName(), "Jan Nowak");
 

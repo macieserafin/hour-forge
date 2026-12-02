@@ -37,6 +37,26 @@ class RateLimiterTest {
     }
 
     @Test
+    void aGrowingBlockDoublesWithEveryBlockInARowUpToTheLongestAndAResetStartsItOver() {
+        var longest = Duration.ofMinutes(35);
+        assertThat(limiter.recordGrowingFailure("key", FAILURES, longest)).isEmpty();
+        assertThat(limiter.recordGrowingFailure("key", FAILURES, longest)).isEmpty();
+        assertThat(limiter.recordGrowingFailure("key", FAILURES, longest)).contains(Duration.ofMinutes(10));
+        assertThat(limiter.blocked("key")).contains(Duration.ofMinutes(10));
+
+        var blocks = new java.util.ArrayList<Duration>();
+        for (int round = 0; round < 3; round++) {
+            clock.advance(limiter.blocked("key").orElseThrow());
+            for (int i = 0; i < 3; i++) limiter.recordGrowingFailure("key", FAILURES, longest).ifPresent(blocks::add);
+        }
+        assertThat(blocks).containsExactly(Duration.ofMinutes(20), Duration.ofMinutes(35), Duration.ofMinutes(35));
+
+        limiter.reset("key");
+        for (int i = 0; i < 2; i++) limiter.recordGrowingFailure("key", FAILURES, longest);
+        assertThat(limiter.recordGrowingFailure("key", FAILURES, longest)).contains(Duration.ofMinutes(10));
+    }
+
+    @Test
     void failuresOutsideTheWindowAreForgotten() {
         limiter.recordFailure("key", FAILURES);
         limiter.recordFailure("key", FAILURES);

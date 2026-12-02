@@ -63,6 +63,32 @@ class LoginAttemptServiceTest {
     }
 
     @Test
+    void theAccountsOwnKnownBrowserIsNotBlockedByFailuresFromElsewhere() {
+        var account = user();
+        var other = user();
+        when(users.findByEmailIgnoreCase("owner@example.test")).thenReturn(Optional.of(account));
+        for (int i = 0; i < 4; i++) attempts.recordFailure("owner@example.test", "ip-" + i);
+
+        assertThat(attempts.blockedFor("owner@example.test", "new-ip")).isPresent();
+        assertThat(attempts.blockedFor("owner@example.test", "new-ip", Optional.of(other.getId()))).isPresent();
+        assertThat(attempts.blockedFor("owner@example.test", "new-ip", Optional.of(account.getId()))).isEmpty();
+    }
+
+    @Test
+    void wrongPasswordsOnTheKnownBrowserStillMeetTheLimitOfThatBrowsersAddress() {
+        var account = user();
+        when(users.findByEmailIgnoreCase("owner@example.test")).thenReturn(Optional.of(account));
+        var known = Optional.of(account.getId());
+        attempts.recordFailure("owner@example.test", "home", known);
+        attempts.recordFailure("owner@example.test", "home", known);
+
+        assertThat(attempts.blockedFor("owner@example.test", "home", known)).isPresent();
+        // They did not count toward the account: a stranger elsewhere is not blocked by them either.
+        attempts.recordFailure("owner@example.test", "elsewhere");
+        assertThat(attempts.blockedFor("owner@example.test", "elsewhere-2")).isEmpty();
+    }
+
+    @Test
     void unknownAddressesKeepTheirOwnNormalizedLimit() {
         attempts.recordFailure("  UNKNOWN@example.test  ", "ip");
         attempts.recordFailure("unknown@example.test", "ip");

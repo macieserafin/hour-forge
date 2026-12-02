@@ -151,6 +151,23 @@ public class AccountMailService {
                 .build());
     }
 
+    /**
+     * Several wrong codes after a right password: somebody else may know it. A security message, always sent, whatever
+     * the notification settings say.
+     */
+    public void sendTwoFactorGuessed(User user, Instant at) {
+        mailer.send(user.getEmail(), MailContent.builder("Nieudane próby logowania na Twoje konto HourForge")
+                .title("Ktoś podał Twoje hasło i błędne kody")
+                .preheader("Jeśli to nie Ty, zmień hasło.")
+                .greeting(user.getDisplayName())
+                .paragraph("Przy logowaniu na Twoje konto podano poprawne hasło, a potem kilka razy błędny kod logowania dwuetapowego. "
+                        + "Drugi krok logowania jest na pewien czas wstrzymany.")
+                .details(List.of(new Detail("Czas", SIGN_IN_TIME.format(at))))
+                .paragraph("Jeśli to Ty, nic nie musisz robić.")
+                .action("Jeśli to nie Ty, ktoś zna Twoje hasło. Od razu je zmień:", "Zmień hasło", mailer.url("/account#sessions"))
+                .build());
+    }
+
     /** A security message: always sent, whatever the notification settings say. */
     public void sendTwoFactorChanged(User user, boolean enabled) {
         mailer.send(user.getEmail(), MailContent.builder(enabled ? "Włączono logowanie dwuetapowe w HourForge" : "Wyłączono logowanie dwuetapowe w HourForge")

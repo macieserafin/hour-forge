@@ -173,8 +173,9 @@ class TwoFactorSignInTest {
         when(userDetails.loadUserByUsername(user.getEmail())).thenReturn(new AppUserPrincipal(user.getId(), user.getEmail(), "hash", 1));
 
         try {
-            assertThat(at(START).answer(request, new MockHttpServletResponse(), "123456")).isEqualTo(TwoFactorSignIn.Result.SIGNED_IN);
-            verify(completion).complete(request, user.getId(), true, LoginEvent.Method.GOOGLE);
+            var response = new MockHttpServletResponse();
+            assertThat(at(START).answer(request, response, "123456")).isEqualTo(TwoFactorSignIn.Result.SIGNED_IN);
+            verify(completion).complete(request, response, user.getId(), true, LoginEvent.Method.GOOGLE);
         } finally {
             SecurityContextHolder.clearContext();
         }
