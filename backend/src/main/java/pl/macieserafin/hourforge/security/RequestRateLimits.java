@@ -32,6 +32,9 @@ public class RequestRateLimits {
 
     public void jiraAuthorize(UUID userId) { acquire("jira-authorize:" + userId, limits.jiraAuthorize()); }
 
+    /** Profile pictures and team logos together: decoding a picture is the most memory one request can ask for. */
+    public void pictureUpload(UUID userId) { acquire("picture-upload:" + userId, limits.pictureUpload()); }
+
     public void jiraSearch(UUID userId) { acquire("jira-search:" + userId, limits.jiraSearch()); }
 
     private void acquire(String key, RateLimitProperties.Limit limit) {

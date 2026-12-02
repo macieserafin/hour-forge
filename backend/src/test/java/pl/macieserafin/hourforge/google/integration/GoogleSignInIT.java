@@ -379,7 +379,8 @@ class GoogleSignInIT extends GoogleSignInTestSupport {
 
         var forgetful = new BrowserSession(mvc);
         var plain = signInWithGoogle(forgetful).andReturn().getResponse();
-        assertThat(plain.getHeaders("Set-Cookie")).noneMatch(cookie -> cookie.contains("Max-Age="));
+        assertThat(plain.getHeaders("Set-Cookie")).filteredOn(cookie -> cookie.startsWith("SESSION=")).isNotEmpty()
+                .noneMatch(cookie -> cookie.contains("Max-Age="));
     }
 
     @ParameterizedTest

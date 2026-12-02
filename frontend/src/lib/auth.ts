@@ -57,10 +57,21 @@ export function useConfirmEmailChange() {
 export function useConfirmEmail() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: confirmEmail,
+    // Confirmed with the password, so the person is signed in straight away; if that fails, the address stays confirmed.
+    mutationFn: async (input: { token: string; password: string }) => {
+      const email = await confirmEmail(input)
+      const signedIn = await login({ email, password: input.password }).then(
+        result => result === 'SIGNED_IN',
+        () => false,
+      )
+      return { signedIn }
+    },
     retry: false,
     gcTime: 0,
-    onSuccess: () => client.invalidateQueries({ queryKey: sessionOptions.queryKey }),
+    onSuccess: async ({ signedIn }) => {
+      if (signedIn) await startSession(client)
+      else await client.invalidateQueries({ queryKey: sessionOptions.queryKey })
+    },
   })
 }
 

@@ -51,6 +51,9 @@ public class TwoFactorService {
     public record BackupCodes(List<String> codes) {
     }
 
+    /** The longest a run of wrong codes blocks the second step. */
+    static final java.time.Duration LONGEST_BLOCK = java.time.Duration.ofDays(1);
+
     private final SecureRandom random = new SecureRandom();
     private final TokenCipher cipher;
     private final UserTwoFactorRepository secrets;
@@ -163,7 +166,12 @@ public class TwoFactorService {
             limiter.reset(limitKey(userId));
             return true;
         }
-        limiter.recordFailure(limitKey(userId), limits.twoFactor());
+        // Each block in a row lasts twice as long, so guessing over months gets nowhere; the owner is told, because
+        // only somebody who knew the password gets this far.
+        limiter.recordGrowingFailure(limitKey(userId), limits.twoFactor(), LONGEST_BLOCK).ifPresent(block -> {
+            SecurityEvents.record("two-factor.blocked", userId, "minutes", block.toMinutes());
+            users.findById(userId).ifPresent(user -> mail.sendTwoFactorGuessed(user, clock.instant()));
+        });
         return false;
     }
 

@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import pl.macieserafin.hourforge.security.AppUserPrincipal;
+import pl.macieserafin.hourforge.security.RequestRateLimits;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -21,13 +22,16 @@ import java.util.UUID;
 @RestController
 public class PictureController {
     private final PictureService pictures;
+    private final RequestRateLimits rateLimits;
 
-    public PictureController(PictureService pictures) {
+    public PictureController(PictureService pictures, RequestRateLimits rateLimits) {
         this.pictures = pictures;
+        this.rateLimits = rateLimits;
     }
 
     @PutMapping("/api/account/avatar")
     public ResponseEntity<Void> setAvatar(@AuthenticationPrincipal AppUserPrincipal principal, @RequestParam("image") MultipartFile image) throws IOException {
+        rateLimits.pictureUpload(principal.getUserId());
         pictures.setAvatar(principal.getUserId(), image.getBytes());
         return ResponseEntity.noContent().build();
     }
@@ -46,6 +50,7 @@ public class PictureController {
     @PutMapping("/api/teams/{id}/logo")
     public ResponseEntity<Void> setLogo(@AuthenticationPrincipal AppUserPrincipal principal, @PathVariable UUID id,
                                         @RequestParam("image") MultipartFile image) throws IOException {
+        rateLimits.pictureUpload(principal.getUserId());
         pictures.setTeamLogo(principal.getUserId(), id, image.getBytes());
         return ResponseEntity.noContent().build();
     }
