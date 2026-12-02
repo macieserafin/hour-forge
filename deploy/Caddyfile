@@ -33,13 +33,27 @@
 	# value (default off) marks every response "noindex" and has no sitemap. robots.txt never closes the pages, or a
 	# crawler could not read the "noindex".
 	@noindex expression `"{$HOURFORGE_SEARCH_INDEXING:off}" != "on"`
-	header @noindex X-Robots-Tag "noindex"
+	header @noindex >X-Robots-Tag "noindex"
 
-	# The canonical address of a public page goes in a Link header (Google reads rel="canonical" there as in the page).
-	@public path / /privacy /terms /subprocessors
+	# Only render templates from the public, build-time HTML. No API responses or uploaded files are templated.
+	@public expression `{http.request.uri.path} in ["/", "/en/", "/privacy", "/terms", "/subprocessors"]`
 	header @public Link `<https://{$HOURFORGE_DOMAIN}{path}>; rel="canonical"`
+	handle @public {
+		templates {
+			mime text/html
+			between "[[" "]]"
+		}
+		reverse_proxy frontend:8080 {
+			header_up Accept-Encoding identity
+			header_up -Range
+			header_up -If-Range
+			header_up -If-None-Match
+			header_up -If-Modified-Since
+		}
+	}
 
 	handle /robots.txt {
+		# Auth and app routes remain crawlable so crawlers can see their noindex. Authorization is enforced by the API.
 		header Content-Type "text/plain; charset=utf-8"
 		respond @noindex <<TXT
 			User-agent: *
@@ -57,9 +71,19 @@
 		header Content-Type "application/xml; charset=utf-8"
 		respond <<XML
 			<?xml version="1.0" encoding="UTF-8"?>
-			<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-			  <url><loc>https://{$HOURFORGE_DOMAIN}/login</loc></url>
-			  <url><loc>https://{$HOURFORGE_DOMAIN}/register</loc></url>
+			<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+			  <url>
+			    <loc>https://{$HOURFORGE_DOMAIN}/</loc>
+			    <xhtml:link rel="alternate" hreflang="pl" href="https://{$HOURFORGE_DOMAIN}/"/>
+			    <xhtml:link rel="alternate" hreflang="en" href="https://{$HOURFORGE_DOMAIN}/en/"/>
+			    <xhtml:link rel="alternate" hreflang="x-default" href="https://{$HOURFORGE_DOMAIN}/"/>
+			  </url>
+			  <url>
+			    <loc>https://{$HOURFORGE_DOMAIN}/en/</loc>
+			    <xhtml:link rel="alternate" hreflang="pl" href="https://{$HOURFORGE_DOMAIN}/"/>
+			    <xhtml:link rel="alternate" hreflang="en" href="https://{$HOURFORGE_DOMAIN}/en/"/>
+			    <xhtml:link rel="alternate" hreflang="x-default" href="https://{$HOURFORGE_DOMAIN}/"/>
+			  </url>
 			  <url><loc>https://{$HOURFORGE_DOMAIN}/privacy</loc></url>
 			  <url><loc>https://{$HOURFORGE_DOMAIN}/terms</loc></url>
 			  <url><loc>https://{$HOURFORGE_DOMAIN}/subprocessors</loc></url>

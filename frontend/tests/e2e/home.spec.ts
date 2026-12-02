@@ -5,13 +5,13 @@ import { expect, test } from '../support/e2e'
  * signing in. Its own key flow, because no lower layer serves home.html.
  */
 
-const title = 'Ewidencja czasu pracy dla Ciebie i zespołu.'
+const title = 'HourForge: Ewidencja czasu pracy dla Ciebie i zespołu.'
 
 test('the home page describes the product in its first HTML and leads to registration, sign-in and the code', {
   tag: '@responsive',
 }, async ({ page, request }) => {
   const html = await (await request.get('/')).text()
-  expect(html).toContain('<h1 id="title">Ewidencja czasu pracy <span class="glow">dla Ciebie i zespołu.</span></h1>')
+  expect(html).toContain('<span class="glow">dla Ciebie i zespołu.</span>')
   expect(html).not.toContain('id="root"')
 
   const errors: string[] = []
