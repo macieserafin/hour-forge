@@ -64,7 +64,7 @@ export const pl = {
   'auth.or': 'albo',
   'auth.noAccount': 'Nie masz konta?',
   'auth.register': 'Utwórz konto',
-  'auth.registered': 'Rejestracja przyjęta. Potwierdź adres linkiem z wiadomości e-mail, a potem zaloguj się.',
+  'auth.registered': 'Otwórz link z wiadomości e-mail i wpisz hasło ustawione przy rejestracji, aby potwierdzić adres.',
   'auth.resend': 'Wyślij link potwierdzający ponownie',
   'auth.resent': 'Jeśli konto czeka na potwierdzenie, wysłaliśmy nowy link.',
   'auth.code.title': 'Logowanie dwuetapowe',

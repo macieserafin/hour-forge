@@ -67,7 +67,7 @@ export const en: Record<keyof typeof pl, string> = {
   'auth.or': 'or',
   'auth.noAccount': 'No account yet?',
   'auth.register': 'Create an account',
-  'auth.registered': 'Registration received. Confirm your address with the link in the e-mail, then sign in.',
+  'auth.registered': 'Open the link in the e-mail and enter your new password to confirm your address.',
   'auth.resend': 'Send the confirmation link again',
   'auth.resent': 'If the account is waiting for confirmation, we sent a new link.',
   'auth.code.title': 'Two-step sign-in',

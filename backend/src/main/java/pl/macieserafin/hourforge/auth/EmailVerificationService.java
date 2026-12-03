@@ -52,10 +52,10 @@ public class EmailVerificationService {
         var token = tokens.issue(user, EmailTokenPurpose.VERIFY_EMAIL, null);
         mailer.send(user.getEmail(), MailContent.builder("Potwierdź adres e-mail w HourForge")
                 .title("Potwierdź adres e-mail")
-                .preheader("Jeden klik i możesz zacząć mierzyć czas. Link jest ważny przez 24 godziny.")
+                .preheader("Otwórz link i wpisz hasło ustawione przy rejestracji. Link jest ważny przez 24 godziny.")
                 .greeting(user.getDisplayName())
                 .paragraph("Dziękujemy za założenie konta w HourForge. Zostało jeszcze potwierdzenie adresu e-mail.")
-                .action("Potwierdź swój adres e-mail, otwierając link (ważny 24 godziny):", "Potwierdź adres e-mail",
+                .action("Otwórz link (ważny 24 godziny) i wpisz hasło ustawione przy rejestracji:", "Potwierdź adres e-mail",
                         mailer.url("/verify-email/" + token))
                 .note("Jeśli to nie Ty zakładałeś konto, zignoruj tę wiadomość.")
                 .build());
