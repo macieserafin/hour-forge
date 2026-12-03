@@ -129,7 +129,7 @@ public class TwoFactorSignIn {
         context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(principal, null, List.of()));
         SecurityContextHolder.setContext(context);
         new HttpSessionSecurityContextRepository().saveContext(context, request, response);
-        completion.complete(request, response, pending.userId(), pending.remembered(), pending.firstStep());
+        completion.complete(request, response, principal, pending.remembered(), pending.firstStep());
         return Result.SIGNED_IN;
     }
 

@@ -1,7 +1,10 @@
 package pl.macieserafin.hourforge.logging;
 
+import io.micrometer.core.instrument.Metrics;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,8 +22,14 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 public final class SecurityEvents {
     public static final String LOGGER = "security";
     private static final Logger LOG = LoggerFactory.getLogger(LOGGER);
+    private static final Set<String> COUNTED = Set.of("sign-in.failed", "operator.account-deleted",
+            "operator.team-deleted", "operator.two-factor-turned-off");
 
     private SecurityEvents() {
+    }
+
+    public static void bindMetrics(MeterRegistry registry) {
+        COUNTED.forEach(event -> registry.counter("hourforge.security.events", "event", event));
     }
 
     /**
@@ -51,6 +60,10 @@ public final class SecurityEvents {
     }
 
     private static void write(Map<String, Object> fields) {
+        String event = (String) fields.get("event");
+        if (COUNTED.contains(event)) {
+            Metrics.counter("hourforge.security.events", "event", event).increment();
+        }
         var builder = LOG.atInfo();
         var message = new StringBuilder("security event");
         fields.forEach((name, value) -> {

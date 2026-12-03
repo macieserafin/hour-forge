@@ -5,16 +5,44 @@ import {
   deleteAccountAsOperator,
   deleteTeamAsOperator,
   getOperatorAccounts,
+  getOperatorAccess,
   getOperatorStats,
   getOperatorTeams,
   getPublicConfig,
   saveAnnouncement,
   turnOffTwoFactorFor,
   unblockAccount,
+  verifyOperatorAccess,
 } from './api'
 import { useAuthError } from './teams'
 
 export const publicConfigKey = ['public-config'] as const
+const operatorAccessKey = ['operator', 'access'] as const
+
+export function useOperatorAccess() {
+  return useQuery({
+    queryKey: operatorAccessKey,
+    queryFn: ({ signal }) => getOperatorAccess(signal),
+    refetchOnWindowFocus: 'always',
+    refetchInterval: query => {
+      const seconds = query.state.data?.validForSeconds
+      return seconds ? seconds * 1000 : false
+    },
+    retry: false,
+  })
+}
+
+export function useVerifyOperatorAccess() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: verifyOperatorAccess,
+    gcTime: 0,
+    onSuccess: async access => {
+      await client.cancelQueries({ queryKey: operatorAccessKey })
+      client.setQueryData(operatorAccessKey, access)
+    },
+  })
+}
 
 /** Settings shared before sign-in: the bot check key and the operator's notice. */
 export function usePublicConfig() {

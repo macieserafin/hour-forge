@@ -1,14 +1,17 @@
 import { useState, type FormEvent } from 'react'
 import { Search, ShieldAlert } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { useI18n, useMessages } from '../../content/i18n'
 import { useUser } from '../../app/session'
 import type { OperatorAccount, OperatorTeam } from '../../lib/api'
 import {
+  useOperatorAccess,
   useOperatorAccounts,
   useOperatorActions,
   useOperatorStats,
   useOperatorTeams,
   usePublicConfig,
+  useVerifyOperatorAccess,
 } from '../../lib/operator'
 import { Button, Dialog, Field, LoadError, Loading, Notice } from '../../ui'
 import { useToast } from '../../ui/toast'
@@ -17,6 +20,11 @@ import './operator.css'
 const messages = {
   pl: {
     title: 'Operator instancji',
+    enroll: 'Włącz logowanie dwuetapowe w ustawieniach konta, aby otworzyć panel operatora.',
+    security: 'Ustawienia bezpieczeństwa',
+    verify: 'Potwierdź dostęp do panelu',
+    code: 'Kod z aplikacji uwierzytelniającej',
+    codeHint: 'Wpisz aktualny kod. Jeśli użyto go przy logowaniu, poczekaj na kolejny.',
     warning: 'Pracujesz z uprawnieniami operatora. Działania tutaj dotyczą wszystkich osób na tej instancji.',
     stats: 'Statystyki',
     accounts: 'Konta',
@@ -87,6 +95,11 @@ const messages = {
   },
   en: {
     title: 'Instance operator',
+    enroll: 'Turn on two-step sign-in in your account settings to open the operator panel.',
+    security: 'Security settings',
+    verify: 'Verify access to the panel',
+    code: 'Authenticator code',
+    codeHint: 'Enter the current code. If you used it to sign in, wait for the next one.',
     warning: 'You are working with operator permissions. Actions here affect everyone on this instance.',
     stats: 'Statistics',
     accounts: 'Accounts',
@@ -163,6 +176,7 @@ const day = (value: string | null, locale: string) =>
 /** Statistics, announcement and abuse handling, visibly separated from ordinary work. */
 export function Operator() {
   const m = useMessages(messages)
+  const access = useOperatorAccess()
   return (
     <div className="page operator">
       <header className="page-head">
@@ -172,11 +186,63 @@ export function Operator() {
         <ShieldAlert size={18} aria-hidden="true" />
         {m('warning')}
       </div>
-      <Stats />
-      <Announcement />
-      <Accounts />
-      <Teams />
+      {access.isPending ? (
+        <Loading />
+      ) : access.isError ? (
+        <LoadError onRetry={() => void access.refetch()} message={access.error.message} />
+      ) : !access.data.enrolled ? (
+        <div className="card stack">
+          <p>{m('enroll')}</p>
+          <Link className="text-link" to="/app/account/security">
+            {m('security')}
+          </Link>
+        </div>
+      ) : access.data.validForSeconds === 0 ? (
+        <VerifyAccess />
+      ) : (
+        <>
+          <Stats />
+          <Announcement />
+          <Accounts />
+          <Teams />
+        </>
+      )}
     </div>
+  )
+}
+
+function VerifyAccess() {
+  const m = useMessages(messages)
+  const verify = useVerifyOperatorAccess()
+  const [code, setCode] = useState('')
+  return (
+    <form
+      className="card stack"
+      onSubmit={event => {
+        event.preventDefault()
+        if (!/^[0-9]{6}$/.test(code)) return
+        verify.mutate(code)
+        setCode('')
+      }}
+    >
+      <Field label={m('code')} hint={m('codeHint')} error={verify.error?.message}>
+        {props => (
+          <input
+            {...props}
+            className="input"
+            autoComplete="one-time-code"
+            inputMode="numeric"
+            maxLength={6}
+            required
+            value={code}
+            onChange={event => setCode(event.target.value)}
+          />
+        )}
+      </Field>
+      <Button type="submit" variant="primary" pending={verify.isPending} disabled={!/^[0-9]{6}$/.test(code)}>
+        {m('verify')}
+      </Button>
+    </form>
   )
 }
 

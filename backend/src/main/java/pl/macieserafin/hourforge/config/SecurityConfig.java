@@ -1,5 +1,6 @@
 package pl.macieserafin.hourforge.config;
 
+import io.micrometer.core.instrument.binder.MeterBinder;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -61,6 +62,11 @@ public class SecurityConfig {
     @Bean
     PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder(12);
+    }
+
+    @Bean
+    MeterBinder securityEventMetrics() {
+        return SecurityEvents::bindMetrics;
     }
 
     @Bean
@@ -144,7 +150,7 @@ public class SecurityConfig {
                                 response.getWriter().write("{\"code\":\"TWO_FACTOR_REQUIRED\"}");
                                 return;
                             }
-                            signIns.complete(request, response, userId, remembered);
+                            signIns.complete(request, response, signedIn, remembered);
                             response.setStatus(HttpServletResponse.SC_NO_CONTENT);
                         })
                         .failureHandler((request, response, exception) -> {

@@ -10,6 +10,8 @@ Requires=docker.service
 Type=oneshot
 # Docker keeps its registry sign-in under the home directory.
 Environment=HOME=/root
+# The timer runs repository scripts with root's Docker access.
+ExecStartPre=/bin/sh -ec 'unsafe=$$(find /opt/hourforge -type l -print -quit -o ! -user root -print -quit -o -perm /022 -print -quit); test -z "$$unsafe"'
 ExecStart=/opt/hourforge/deploy/auto-deploy.sh
 # A deployment that hangs is interrupted, and deploy.sh then has time to roll back.
 TimeoutStartSec=30min

@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import pl.macieserafin.hourforge.google.GoogleLinkIntent;
 import pl.macieserafin.hourforge.logging.SecurityEvents;
+import pl.macieserafin.hourforge.security.AppUserPrincipal;
 
 import java.time.Duration;
 import java.util.UUID;
@@ -31,12 +32,12 @@ public class SignInCompletion {
         this.locator = locator;
     }
 
-    public void complete(HttpServletRequest request, HttpServletResponse response, UUID userId, boolean remembered) {
-        complete(request, response, userId, remembered, LoginEvent.Method.PASSWORD);
+    public void complete(HttpServletRequest request, HttpServletResponse response, AppUserPrincipal principal, boolean remembered) {
+        complete(request, response, principal, remembered, LoginEvent.Method.PASSWORD);
     }
 
     /** As above, for a sign-in whose first step was made with {@code method} (the password or Google). */
-    public void complete(HttpServletRequest request, HttpServletResponse response, UUID userId, boolean remembered,
+    public void complete(HttpServletRequest request, HttpServletResponse response, AppUserPrincipal principal, boolean remembered,
                          LoginEvent.Method method) {
         // A new person in this session: nothing they did not start themselves may link Google or sign somebody in.
         GoogleLinkIntent.forgetOnSignIn(request);
@@ -50,7 +51,10 @@ public class SignInCompletion {
         }
         var device = DeviceInfo.of(request, locator);
         devices.recordSignIn(request, device, remembered);
-        knownDevices.remember(request, response, userId);
+        var userId = principal.getUserId();
+        if (principal.getSessionVersion() != null) {
+            knownDevices.remember(request, response, userId, principal.getSessionVersion());
+        }
         logins.recordSuccess(userId, method, device);
         SecurityEvents.record("sign-in.succeeded", userId, "method", method);
     }

@@ -159,10 +159,21 @@ public class TwoFactorService {
      */
     @Transactional(noRollbackFor = TooManyRequestsException.class)
     public boolean verifySignIn(UUID userId, String code) {
+        return verify(userId, code, true);
+    }
+
+    /** Privileged access requires a current authenticator code. Backup codes are for account recovery. */
+    @Transactional(noRollbackFor = TooManyRequestsException.class)
+    public boolean verifyAuthenticator(UUID userId, String code) {
+        return verify(userId, code, false);
+    }
+
+    private boolean verify(UUID userId, String code, boolean acceptBackupCode) {
         limiter.blocked(limitKey(userId)).ifPresent(retryAfter -> { throw new TooManyRequestsException(retryAfter); });
         var row = secrets.findLocked(userId).filter(UserTwoFactor::isEnabled);
         var answer = normalize(code);
-        if (row.isPresent() && answer != null && (matchesAppCode(row.get(), answer) || usesBackupCode(userId, answer))) {
+        if (row.isPresent() && answer != null
+                && (matchesAppCode(row.get(), answer) || (acceptBackupCode && usesBackupCode(userId, answer)))) {
             limiter.reset(limitKey(userId));
             return true;
         }

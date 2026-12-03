@@ -1,4 +1,4 @@
-import { expect, owner, password, test } from '../support/e2e'
+import { create, expect, login, owner, password, test, totp } from '../support/e2e'
 import { prepareNewcomer, prepareSolo, prepareTeams } from '../support/demo-sets'
 
 /**
@@ -181,4 +181,19 @@ test('an unknown address shows 404 and a deep link returns after sign-in', async
   await page.goto('/account#sessions')
   await expect(page).toHaveURL(/\/app\/account\/security#sessions$/)
   await expect(page.getByRole('heading', { name: 'Zalogowane urządzenia' })).toBeInViewport()
+})
+
+test('the operator opens the panel with a current authenticator code', async ({ page }) => {
+  await login(page)
+  await page.goto('/operator')
+  await expect(page.getByRole('link', { name: 'Ustawienia bezpieczeństwa' })).toBeVisible()
+
+  const { secret } = await create(page.request, '/api/account/two-factor/setup', {})
+  const confirmation = totp(secret)
+  await create(page.request, '/api/account/two-factor/enable', { code: confirmation, currentPassword: password })
+
+  await page.reload()
+  await page.getByLabel('Kod z aplikacji uwierzytelniającej').fill(totp(secret, 1))
+  await page.getByRole('button', { name: 'Potwierdź dostęp do panelu' }).click()
+  await expect(page.getByRole('heading', { name: 'Statystyki' })).toBeVisible()
 })

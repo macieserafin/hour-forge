@@ -1809,6 +1809,26 @@ function operatorRequest<T>(path: string, method: Method = 'GET', body?: unknown
 const pageQuery = (query: string, page: number) =>
   `?${new URLSearchParams({ ...(query.trim() ? { query: query.trim() } : {}), page: String(page) })}`
 
+export interface OperatorAccessStatus {
+  enrolled: boolean
+  validForSeconds: number
+}
+
+export const getOperatorAccess = (signal?: AbortSignal) =>
+  operatorRequest<OperatorAccessStatus>('/api/operator/access', 'GET', undefined, signal)
+export const verifyOperatorAccess = (code: string) =>
+  call<OperatorAccessStatus>('/api/operator/access', {
+    method: 'POST',
+    body: { code },
+    messages: {
+      400: localizedError(
+        'Kod jest nieprawidłowy lub już użyty. Poczekaj na następny kod z aplikacji.',
+        'The code is incorrect or has already been used. Wait for the next code from your authenticator.',
+      ),
+    },
+    fallback: localizedError('Nie udało się potwierdzić dostępu.', 'Could not verify access.'),
+  })
+
 export const getOperatorStats = (signal?: AbortSignal) =>
   operatorRequest<OperatorStats>('/api/operator/stats', 'GET', undefined, signal)
 export const getOperatorAccounts = (query: string, page: number, signal?: AbortSignal) =>

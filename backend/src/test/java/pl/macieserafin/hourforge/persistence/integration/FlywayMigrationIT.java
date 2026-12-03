@@ -161,7 +161,8 @@ class FlywayMigrationIT {
                         VALUES (gen_random_uuid(), 'a@example.test', 's', 't', 'h', 'TRANSACTIONAL', 'report.pdf',
                                 CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
                         """)).isInstanceOf(java.sql.SQLException.class).hasMessageContaining("ck_outgoing_emails_attachment");
-                upgraded = Flyway.configure().dataSource(database.getJdbcUrl(), database.getUsername(), database.getPassword()).load();
+                upgraded = Flyway.configure().dataSource(database.getJdbcUrl(), database.getUsername(), database.getPassword())
+                        .target("40").load();
                 // V40 adds the browsers that finished a sign-in, empty; they go with their account.
                 assertThat(upgraded.migrate().migrationsExecuted).isOne();
                 try (var result = statement.executeQuery("SELECT count(*) FROM known_devices")) {
@@ -174,6 +175,8 @@ class FlywayMigrationIT {
                     assertThat(result.next()).isTrue();
                     assertThat(result.getBoolean(1)).isTrue();
                 }
+                upgraded = Flyway.configure().dataSource(database.getJdbcUrl(), database.getUsername(), database.getPassword()).load();
+                assertThat(upgraded.migrate().migrationsExecuted).isOne();
                 upgraded.validate();
                 try (var result = statement.executeQuery("SELECT work_date, duration_seconds FROM time_entries")) {
                     assertThat(result.next()).isTrue();

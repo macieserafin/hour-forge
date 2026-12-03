@@ -6,8 +6,8 @@
 set -eu
 
 : "${PGHOST:?}" "${PGDATABASE:?}" "${PGUSER:?}" "${PGPASSWORD:?}" "${RESTIC_REPOSITORY:?}" "${RESTIC_PASSWORD:?}"
-work="${RESTORE_TEST_DIR:-/scratch}/restore-test"
-rm -rf "$work" && mkdir -p "$work"
+work=$(mktemp -d "${RESTORE_TEST_DIR:-/scratch}/restore-test.XXXXXX")
+trap 'rm -rf "$work"' EXIT
 started=$(date +%s)
 
 restic dump --tag database latest "/$PGDATABASE.dump" > "$work/backup.dump"
@@ -20,7 +20,7 @@ trap 'pg_ctl --pgdata "$work/data" --mode immediate --silent stop; rm -rf "$work
 local_psql() { psql --host "$work" --username restore --dbname restored --no-psqlrc --tuples-only --no-align "$@"; }
 psql --host "$work" --username restore --dbname postgres --quiet -c "CREATE DATABASE restored"
 # The roles of the live database do not exist here: objects are restored owned by the test user.
-pg_restore --host "$work" --username restore --dbname restored --no-owner --no-acl --exit-on-error "$work/backup.dump"
+restore-database.sh "$work/backup.dump" --test-database --host "$work" --username restore --dbname restored
 restored=$(date +%s)
 
 query="SELECT (SELECT max(version::int) FROM flyway_schema_history WHERE success),

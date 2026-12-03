@@ -48,14 +48,13 @@ public class KnownDevices {
 
     /** Marks this browser as one the person signed in on, replacing the cookie it had. */
     @Transactional
-    public void remember(HttpServletRequest request, HttpServletResponse response, UUID userId) {
+    public void remember(HttpServletRequest request, HttpServletResponse response, UUID userId, int sessionVersion) {
         var now = clock.instant();
         presented(request).ifPresent(devices::deleteById);
-        devices.deleteExpired(userId, now);
         var bytes = new byte[32];
         random.nextBytes(bytes);
         var token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-        devices.save(new KnownDevice(hash(token), userId, now, now.plus(REMEMBER_FOR)));
+        devices.save(new KnownDevice(hash(token), userId, now, now.plus(REMEMBER_FOR), sessionVersion));
         devices.flush();
         var kept = devices.findHashesNewestFirst(userId);
         if (kept.size() > PER_PERSON) devices.deleteAllById(kept.subList(PER_PERSON, kept.size()));
@@ -68,9 +67,7 @@ public class KnownDevices {
     @Transactional(readOnly = true)
     public Optional<UUID> knownUser(HttpServletRequest request) {
         var now = clock.instant();
-        return presented(request).flatMap(devices::findById)
-                .filter(device -> device.getExpiresAt().isAfter(now))
-                .map(KnownDevice::getUserId);
+        return presented(request).flatMap(hash -> devices.findCurrentUser(hash, now));
     }
 
     private static Optional<String> presented(HttpServletRequest request) {

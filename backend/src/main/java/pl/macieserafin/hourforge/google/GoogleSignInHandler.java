@@ -126,7 +126,7 @@ final class GoogleSignInHandler implements AuthenticationSuccessHandler, Authent
         context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(principal, null, List.of()));
         SecurityContextHolder.setContext(context);
         new HttpSessionSecurityContextRepository().saveContext(context, request, response);
-        completion.complete(request, response, principal.getUserId(), intent.remembered(), LoginEvent.Method.GOOGLE);
+        completion.complete(request, response, principal, intent.remembered(), LoginEvent.Method.GOOGLE);
         redirect(response, intent.returnTo());
     }
 

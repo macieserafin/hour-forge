@@ -10,11 +10,13 @@ previous commit with the deployment script; it printed that commit after the dep
 sudo /opt/hourforge/deploy/deploy.sh <previous commit SHA>
 ```
 
-The script takes a backup first and switches both the images and the repository files back. By hand instead:
+The script requires build attestations for the target release. It takes a backup and switches both the images and
+the repository files back. For an older release that predates attestations, use the references recorded when it was
+last running and check out the matching commit:
 
 ```bash
-# in .env: BACKEND_IMAGE, FRONTEND_IMAGE, BACKUP_IMAGE = the previous tag; git checkout <previous sha>
-docker compose up -d
+# Set the image variables in .env to the recorded references, then check out the previous commit.
+docker compose up -d --no-build
 ```
 
 `migrate` does nothing for an older version (its migrations are all applied). The old API starts on the newer schema
@@ -30,11 +32,11 @@ version does not start on the new schema (Hibernate stops it with "Schema valida
 restore the backup taken just before the deployment, then start the previous images:
 
 ```bash
-docker compose stop backend
-docker compose run --rm --entrypoint restore.sh backup <snapshot-id>   # the snapshot taken just before the deployment
-# in .env: the previous image tags
-docker compose up -d
+docker compose stop backend backup
+docker compose run --rm --no-deps restore <snapshot-id>   # the snapshot taken just before the deployment
+docker compose run --rm --no-deps postgres-init
 ```
 
-Changes made between the deployment and the restore are lost, so decide quickly. List the snapshots with
+Before reopening, follow the access review in [Backups and restoring](restore.md#restore-into-the-live-database).
+Changes made between the deployment and the restore are lost. List snapshots with
 `docker compose run --rm --entrypoint restic backup snapshots`.

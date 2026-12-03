@@ -25,17 +25,17 @@ public class KnownDevice {
     @Column(name = "expires_at", nullable = false, updatable = false)
     private Instant expiresAt;
 
+    @Column(name = "session_version", updatable = false)
+    private Integer sessionVersion;
+
     protected KnownDevice() {
     }
 
-    KnownDevice(String tokenHash, UUID userId, Instant createdAt, Instant expiresAt) {
+    KnownDevice(String tokenHash, UUID userId, Instant createdAt, Instant expiresAt, int sessionVersion) {
         this.tokenHash = tokenHash;
         this.userId = userId;
         this.createdAt = createdAt;
         this.expiresAt = expiresAt;
+        this.sessionVersion = sessionVersion;
     }
-
-    public UUID getUserId() { return userId; }
-
-    public Instant getExpiresAt() { return expiresAt; }
 }

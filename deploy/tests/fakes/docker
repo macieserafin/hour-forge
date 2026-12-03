@@ -18,6 +18,10 @@ manifest)
     fi
     echo '{}'
     ;;
+buildx)
+    ref=$4
+    printf '{"digest":"sha256:%s000000000000000000000000"}\n' "${ref##*:}"
+    ;;
 compose)
     shift
     args=()
@@ -45,7 +49,7 @@ compose)
         fi
         ;;
     pull) [[ ! -e $FAKE_DIR/pull-fails ]] ;;
-    up) grep -E '^(BACKEND|FRONTEND|BACKUP)_IMAGE=' .env > "$FAKE_DIR/running" || true ;;
+    up) grep -E '^(BACKEND|FRONTEND|BACKUP|CADDY|POSTGRES)_IMAGE=' .env > "$FAKE_DIR/running" || true ;;
     ps) printf '%s\n' c-backend c-frontend c-backup c-caddy c-postgres ;;
     esac
     ;;

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -euo pipefail
+echo "gh $*" >> "$FAKE_DIR/calls"
+[[ $1 == attestation && $2 == verify && ! -e $FAKE_DIR/attestation-fails ]]
