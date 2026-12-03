@@ -51,6 +51,9 @@ public class TwoFactorService {
     public record BackupCodes(List<String> codes) {
     }
 
+    /** The longest a run of wrong codes blocks the second step. */
+    static final java.time.Duration LONGEST_BLOCK = java.time.Duration.ofDays(1);
+
     private final SecureRandom random = new SecureRandom();
     private final TokenCipher cipher;
     private final UserTwoFactorRepository secrets;
@@ -156,14 +159,30 @@ public class TwoFactorService {
      */
     @Transactional(noRollbackFor = TooManyRequestsException.class)
     public boolean verifySignIn(UUID userId, String code) {
+        return verify(userId, code, true);
+    }
+
+    /** Privileged access requires a current authenticator code. Backup codes are for account recovery. */
+    @Transactional(noRollbackFor = TooManyRequestsException.class)
+    public boolean verifyAuthenticator(UUID userId, String code) {
+        return verify(userId, code, false);
+    }
+
+    private boolean verify(UUID userId, String code, boolean acceptBackupCode) {
         limiter.blocked(limitKey(userId)).ifPresent(retryAfter -> { throw new TooManyRequestsException(retryAfter); });
         var row = secrets.findLocked(userId).filter(UserTwoFactor::isEnabled);
         var answer = normalize(code);
-        if (row.isPresent() && answer != null && (matchesAppCode(row.get(), answer) || usesBackupCode(userId, answer))) {
+        if (row.isPresent() && answer != null
+                && (matchesAppCode(row.get(), answer) || (acceptBackupCode && usesBackupCode(userId, answer)))) {
             limiter.reset(limitKey(userId));
             return true;
         }
-        limiter.recordFailure(limitKey(userId), limits.twoFactor());
+        // Each block in a row lasts twice as long, so guessing over months gets nowhere; the owner is told, because
+        // only somebody who knew the password gets this far.
+        limiter.recordGrowingFailure(limitKey(userId), limits.twoFactor(), LONGEST_BLOCK).ifPresent(block -> {
+            SecurityEvents.record("two-factor.blocked", userId, "minutes", block.toMinutes());
+            users.findById(userId).ifPresent(user -> mail.sendTwoFactorGuessed(user, clock.instant()));
+        });
         return false;
     }
 

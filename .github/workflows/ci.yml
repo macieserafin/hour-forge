@@ -8,16 +8,18 @@ on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: '17 3 * * 1'
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  TRIVY_IMAGE: ghcr.io/aquasecurity/trivy:0.76.2
+  TRIVY_IMAGE: ghcr.io/aquasecurity/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
 
 jobs:
   backend:
@@ -27,8 +29,10 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: "21"
@@ -39,11 +43,11 @@ jobs:
         run: >
           ./mvnw -B -ntp org.cyclonedx:cyclonedx-maven-plugin:2.9.3:makeBom
           -DincludeTestScope=false -DoutputFormat=json -DoutputName=bom
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: sbom-backend
           path: backend/target/bom.json
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: test-report-backend
           path: |
@@ -52,7 +56,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
       - if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: backend-test-reports
           path: |
@@ -66,8 +70,10 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "24"
           cache: npm
@@ -81,11 +87,11 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
       - name: SBOM (CycloneDX, production dependencies)
         run: npx --yes @cyclonedx/cyclonedx-npm@7.0.0 --omit dev --output-format JSON --output-file bom.json
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: sbom-frontend
           path: frontend/bom.json
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: test-report-vitest
           path: frontend/test-stats/vitest.json
@@ -96,21 +102,23 @@ jobs:
     name: End-to-end (desktop)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: "21"
       # A cache of its own: this job builds the backend with -DskipTests, so a Maven cache it saved under the key of
       # setup-java's `cache: maven` would lack the test plugins, and the backend job would fetch them from Maven
       # Central on every run (and fail when Central answers 429). The backend job alone writes that cache.
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/.m2/repository
             ~/.m2/wrapper
           key: maven-e2e-${{ runner.os }}-${{ hashFiles('backend/pom.xml', 'backend/.mvn/wrapper/maven-wrapper.properties') }}
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "24"
           cache: npm
@@ -122,14 +130,14 @@ jobs:
         working-directory: frontend
         env:
           PLAYWRIGHT_JSON_OUTPUT_FILE: test-stats/playwright.json
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: test-report-playwright
           path: frontend/test-stats/playwright.json
           if-no-files-found: error
           retention-days: 1
       - if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: e2e-results
           path: frontend/test-results
@@ -139,7 +147,7 @@ jobs:
     needs: [backend, frontend]
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: sbom-*
       - name: Scan the SBOMs
@@ -153,41 +161,48 @@ jobs:
     name: Secret scan
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: gitleaks (whole history)
-        run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 git --redact --no-banner /repo
+        run: >-
+          docker run --rm -v "$PWD:/repo:ro"
+          ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+          git --redact --no-banner /repo
 
   deploy-config:
     name: Deployment configuration
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Compose file
         working-directory: deploy
         run: |
           cp .env.example .env
           cp backend.env.example backend.env
           docker compose --profile monitoring config --quiet
-      - name: Caddyfile
-        run: >
-          docker run --rm -e HOURFORGE_DOMAIN=localhost -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro"
-          caddy:2.10-alpine caddy validate --config /etc/caddy/Caddyfile
       - name: Alert rules and their tests
         run: >
-          docker run --rm -v "$PWD/deploy/monitoring:/c:ro" --entrypoint promtool prom/prometheus:v3.16.0
+          docker run --rm -v "$PWD/deploy/monitoring:/c:ro" --entrypoint promtool
+          prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
           test rules /c/alerts.test.yml
       - name: Alertmanager example
         run: >
-          docker run --rm -v "$PWD/deploy/monitoring:/c:ro" --entrypoint amtool prom/alertmanager:v0.35.0
+          docker run --rm -v "$PWD/deploy/monitoring:/c:ro" --entrypoint amtool
+          prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
           check-config /c/alertmanager.yml.example
       - name: Workflows
-        run: docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12 -color
+        run: >-
+          docker run --rm -v "$PWD:/repo:ro" -w /repo
+          rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
       - name: Shell scripts
         run: >
           git ls-files -z '*.sh' deploy/tests/fakes | xargs -0
-          docker run --rm -v "$PWD:/repo:ro" -w /repo koalaman/shellcheck:v0.11.0
+          docker run --rm -v "$PWD:/repo:ro" -w /repo
+          koalaman/shellcheck:v0.11.0@sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d
       - name: Deployment script (fake docker and curl)
         run: bash deploy/tests/deploy-test.sh
       - name: Automatic deployment (fake curl, docker and deploy.sh)
@@ -197,16 +212,15 @@ jobs:
     name: Images (scan, publish from main)
     needs: [backend, frontend, e2e, dependencies, secrets, deploy-config]
     runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      packages: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
       # The backend layers are kept between runs, so its dependencies are not fetched from Maven Central each time.
       # The frontend and backup images are built without a cache: their `apk upgrade` must run at every build.
       - name: Build the backend
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: backend
           tags: hourforge-backend:ci
@@ -214,29 +228,117 @@ jobs:
           cache-from: type=gha,scope=backend
           cache-to: type=gha,scope=backend,mode=max
       # --load: the builder set up above keeps its images to itself unless told to hand them to Docker for the scan.
-      - name: Build the frontend and backup
+      - name: Build the frontend and infrastructure
         run: |
           docker build --load -t hourforge-frontend:ci frontend
           docker build --load -t hourforge-backup:ci deploy/backup
+          docker build --load -t hourforge-caddy:ci deploy/caddy
+          docker build --load -t hourforge-postgres:ci deploy/postgres
       - name: Public page SEO (Caddy and the built frontend)
-        run: bash deploy/tests/caddy-test.sh hourforge-frontend:ci
-      - name: Scan (High and Critical with a fix block the build)
+        run: bash deploy/tests/caddy-test.sh hourforge-frontend:ci hourforge-caddy:ci
+      - name: Read-only backup and sanitized restore
+        run: bash deploy/tests/backup-restore-test.sh hourforge-postgres:ci hourforge-backup:ci
+      - name: Scan application and infrastructure images
         run: |
-          for image in hourforge-backend:ci hourforge-frontend:ci hourforge-backup:ci; do
-            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" image --quiet \
-              --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$image"
+          mkdir -p "$RUNNER_TEMP/images" "$RUNNER_TEMP/image-scans" "$RUNNER_TEMP/trivy-cache"
+          for name in backend frontend backup caddy postgres; do
+            docker save -o "$RUNNER_TEMP/images/$name.tar" "hourforge-$name:ci"
+            docker run --rm -v "$RUNNER_TEMP/trivy-cache:/root/.cache/trivy" \
+              -v "$RUNNER_TEMP/images:/images:ro" "$TRIVY_IMAGE" image --quiet \
+              --scanners vuln --format json --input "/images/$name.tar" > "$RUNNER_TEMP/image-scans/$name.json"
           done
-      - name: Publish to GHCR
+          for service in prometheus alertmanager node-exporter; do
+            image=$(awk -v service="$service:" '$1 == service { found=1 } found && $1 == "image:" { print $2; exit }' deploy/compose.yaml)
+            [[ "$image" =~ @sha256:[0-9a-f]{64}$ ]]
+            docker run --rm -v "$RUNNER_TEMP/trivy-cache:/root/.cache/trivy" \
+              "$TRIVY_IMAGE" image --quiet --image-src remote --scanners vuln \
+              --format json "$image" > "$RUNNER_TEMP/image-scans/$service.json"
+          done
+          jq -s -e --slurpfile exceptions deploy/monitoring/vulnerability-exceptions.json \
+            --arg today "$(date -u +%F)" '
+            [.[] as $report | $report.Results[]?.Vulnerabilities[]?
+              | select(.Severity == "HIGH" or .Severity == "CRITICAL")
+              | select((.FixedVersion // "") != "")
+              | .VulnerabilityID as $id
+              | select(($exceptions[0][$id] // {}) |
+                  ((.expires // "") <= $today) or ((.images // []) | index($report.ArtifactName) == null))
+              | {image: $report.ArtifactName, id: $id, package: .PkgName, fixed: .FixedVersion}]
+            | if length == 0 then true else error(tojson) end
+          ' "$RUNNER_TEMP"/image-scans/*.json
+      - name: Save vulnerability reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: image-vulnerability-reports
+          path: ${{ runner.temp }}/image-scans/*.json
+      - name: Save scanned images for publishing
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: scanned-images
+          path: ${{ runner.temp }}/images/*.tar
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  publish-images:
+    name: Publish and attest scanned images
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [images]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: scanned-images
+          path: images
+      - id: publish
+        name: Publish the scanned images to GHCR
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           registry="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          for name in backend frontend backup; do
-            docker tag "hourforge-$name:ci" "$registry/hourforge-$name:$GITHUB_SHA"
-            docker push "$registry/hourforge-$name:$GITHUB_SHA"
+          echo "registry=$registry" >> "$GITHUB_OUTPUT"
+          for name in backend frontend backup caddy postgres; do
+            docker load -i "images/$name.tar"
+            ref="$registry/hourforge-$name:$GITHUB_SHA"
+            docker tag "hourforge-$name:ci" "$ref"
+            docker push "$ref" | tee "$RUNNER_TEMP/push-$name.log"
+            digest=$(awk -v tag="$GITHUB_SHA:" '$1 == tag && $2 == "digest:" { print $3 }' "$RUNNER_TEMP/push-$name.log")
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+            echo "$name=$digest" >> "$GITHUB_OUTPUT"
           done
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-name: ${{ steps.publish.outputs.registry }}/hourforge-backend
+          subject-digest: ${{ steps.publish.outputs.backend }}
+          push-to-registry: true
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-name: ${{ steps.publish.outputs.registry }}/hourforge-frontend
+          subject-digest: ${{ steps.publish.outputs.frontend }}
+          push-to-registry: true
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-name: ${{ steps.publish.outputs.registry }}/hourforge-backup
+          subject-digest: ${{ steps.publish.outputs.backup }}
+          push-to-registry: true
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-name: ${{ steps.publish.outputs.registry }}/hourforge-caddy
+          subject-digest: ${{ steps.publish.outputs.caddy }}
+          push-to-registry: true
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-name: ${{ steps.publish.outputs.registry }}/hourforge-postgres
+          subject-digest: ${{ steps.publish.outputs.postgres }}
+          push-to-registry: true
 
   # Test counts from the reports of this run, so nothing is typed by hand. Built on every run to check the reports;
   # published only from main.
@@ -245,14 +347,16 @@ jobs:
     needs: [backend, frontend, e2e]
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: test-report-*
           merge-multiple: true
           path: reports
       - run: python3 .github/scripts/test-stats.py reports "$GITHUB_SHA" site/test-stats.json
-      - uses: actions/upload-pages-artifact@v5
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
         with:
           path: site
 
@@ -274,4 +378,4 @@ jobs:
       cancel-in-progress: false
     steps:
       - id: deploy
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5

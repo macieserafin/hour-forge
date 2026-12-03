@@ -64,7 +64,8 @@ class RememberMeIT extends ApiIntegrationTestSupport {
         var response = browser.login(EMAIL, PASSWORD).andExpect(status().isNoContent()).andReturn().getResponse();
 
         assertThat(storedTimeout(browser)).isNotEqualTo(THIRTY_DAYS);
-        assertThat(response.getHeaders("Set-Cookie")).anyMatch(header -> header.startsWith("SESSION="))
+        // The session cookie; the known-browser cookie (KnownDevices) outlives the browser on purpose.
+        assertThat(response.getHeaders("Set-Cookie")).filteredOn(header -> header.startsWith("SESSION=")).isNotEmpty()
                 .noneMatch(header -> header.contains("Max-Age"));
     }
 

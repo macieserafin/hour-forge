@@ -1,5 +1,6 @@
 package pl.macieserafin.hourforge.operator;
 
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -8,9 +9,17 @@ import org.springframework.web.server.ResponseStatusException;
 import pl.macieserafin.hourforge.user.User;
 import pl.macieserafin.hourforge.user.UserRepository;
 import pl.macieserafin.hourforge.user.EmailAddress;
+import pl.macieserafin.hourforge.security.AppUserPrincipal;
+import pl.macieserafin.hourforge.twofactor.TwoFactorService;
+import pl.macieserafin.hourforge.logging.SecurityEvents;
 
+import java.io.Serializable;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.Set;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -21,15 +30,29 @@ import java.util.stream.Collectors;
  */
 @Component
 public class OperatorAccess {
+    private static final String STEP_UP = OperatorAccess.class.getName() + ".stepUp";
+    private static final Duration WINDOW = Duration.ofMinutes(5);
+
+    public record AccessStatus(boolean enrolled, long validForSeconds) {
+    }
+
+    private record StepUp(UUID userId, Integer sessionVersion, Instant expiresAt) implements Serializable {
+    }
+
     private final Set<String> emails;
     private final UserRepository users;
+    private final TwoFactorService twoFactor;
+    private final Clock clock;
 
-    public OperatorAccess(@Value("${app.operator.emails:}") String emails, UserRepository users) {
+    public OperatorAccess(@Value("${app.operator.emails:}") String emails, UserRepository users,
+                          TwoFactorService twoFactor, Clock clock) {
         this.emails = Arrays.stream(emails.split(","))
                 .map(EmailAddress::normalize)
                 .filter(email -> !email.isEmpty())
                 .collect(Collectors.toUnmodifiableSet());
         this.users = users;
+        this.twoFactor = twoFactor;
+        this.clock = clock;
     }
 
     @Transactional(readOnly = true)
@@ -42,7 +65,43 @@ public class OperatorAccess {
                 && emails.contains(EmailAddress.normalize(user.getEmail()));
     }
 
-    public void require(UUID userId) {
+    private void require(UUID userId) {
         if (!isOperator(userId)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+    }
+
+    public AccessStatus status(AppUserPrincipal principal, HttpServletRequest request) {
+        require(principal.getUserId());
+        var enrolled = twoFactor.isEnabled(principal.getUserId());
+        var session = request.getSession(false);
+        if (enrolled && session != null && session.getAttribute(STEP_UP) instanceof StepUp proof
+                && proof.userId().equals(principal.getUserId())
+                && Objects.equals(proof.sessionVersion(), principal.getSessionVersion())) {
+            long seconds = Duration.between(clock.instant(), proof.expiresAt()).toSeconds();
+            return new AccessStatus(true, Math.max(0, seconds));
+        }
+        return new AccessStatus(enrolled, 0);
+    }
+
+    public AccessStatus verify(AppUserPrincipal principal, HttpServletRequest request, String code) {
+        var userId = principal.getUserId();
+        require(userId);
+        var session = request.getSession(false);
+        if (session == null || principal.getSessionVersion() == null || !twoFactor.isEnabled(userId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        if (!twoFactor.verifyAuthenticator(userId, code)) {
+            SecurityEvents.record("operator.verification-failed", userId);
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid authenticator code");
+        }
+        request.changeSessionId();
+        session.setAttribute(STEP_UP, new StepUp(userId, principal.getSessionVersion(), clock.instant().plus(WINDOW)));
+        SecurityEvents.record("operator.verified", userId);
+        return new AccessStatus(true, WINDOW.toSeconds());
+    }
+
+    public void requireFresh(AppUserPrincipal principal, HttpServletRequest request) {
+        if (status(principal, request).validForSeconds() <= 0) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
     }
 }

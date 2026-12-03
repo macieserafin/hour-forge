@@ -106,9 +106,13 @@ test_deploys_a_commit_of_main() {
     deploy "$C2"
     assert_eq "$status" 0 "exit status"
     assert_eq "$(server_head)" "$C2" "server checkout"
-    assert_eq "$(env_value BACKEND_IMAGE)" "ghcr.io/example/hourforge-backend:$C2" "BACKEND_IMAGE"
-    assert_eq "$(env_value FRONTEND_IMAGE)" "ghcr.io/example/hourforge-frontend:$C2" "FRONTEND_IMAGE"
-    assert_eq "$(env_value BACKUP_IMAGE)" "ghcr.io/example/hourforge-backup:$C2" "BACKUP_IMAGE"
+    local digest="sha256:${C2}000000000000000000000000"
+    assert_eq "$(env_value BACKEND_IMAGE)" "ghcr.io/example/hourforge-backend@$digest" "BACKEND_IMAGE"
+    assert_eq "$(env_value FRONTEND_IMAGE)" "ghcr.io/example/hourforge-frontend@$digest" "FRONTEND_IMAGE"
+    assert_eq "$(env_value BACKUP_IMAGE)" "ghcr.io/example/hourforge-backup@$digest" "BACKUP_IMAGE"
+    assert_eq "$(env_value CADDY_IMAGE)" "ghcr.io/example/hourforge-caddy@$digest" "CADDY_IMAGE"
+    assert_eq "$(env_value POSTGRES_IMAGE)" "ghcr.io/example/hourforge-postgres@$digest" "POSTGRES_IMAGE"
+    assert_contains "$(calls)" "--source-digest $C2"
     assert_eq "$(env_value DB_PASSWORD)" "do-not-print-me" "other settings"
     assert_eq "$(head -n 1 "$HOURFORGE_ROOT/deploy/.env")" "# Settings of the stack" "comment line"
     assert_eq "$(stat -c %a "$HOURFORGE_ROOT/deploy/.env")" 600 ".env mode"
@@ -118,8 +122,8 @@ test_deploys_a_commit_of_main() {
     assert_not_contains "$output" "do-not-print-me"
     # Backup before anything changes, the configuration is checked, then pull and start.
     local order
-    order=$(calls | grep -oE 'once|caddy validate|pull|up -d$|force-recreate caddy|curl' | paste -sd ' ')
-    assert_eq "$order" "once caddy validate pull up -d force-recreate caddy curl curl" "order of steps"
+    order=$(calls | grep -oE 'once|caddy validate|pull|up -d --no-build$|force-recreate caddy|curl' | paste -sd ' ')
+    assert_eq "$order" "once pull caddy validate up -d --no-build force-recreate caddy curl curl" "order of steps"
     assert_contains "$(calls)" "https://example.test/api/config"
 }
 
@@ -147,6 +151,17 @@ test_stops_when_the_backup_fails() {
     assert_not_contains "$(calls)" "up -d"
     # Recorded, so that auto-deploy.sh does not try this commit again.
     assert_contains "$(cat "$DEPLOY_STATE_DIR/history.log")" "failed $C2 none"
+}
+
+test_stops_when_attestation_verification_fails() {
+    setup stops-when-attestation-verification-fails
+    touch "$FAKE_DIR/attestation-fails"
+    deploy "$C2"
+    [[ $status -ne 0 ]] || fail "deployed without verified provenance"
+    assert_contains "$output" "provenance could not be verified"
+    assert_eq "$(server_head)" "$C1" "server checkout"
+    assert_eq "$(env_value BACKEND_IMAGE)" "ghcr.io/example/hourforge-backend:$C1" "BACKEND_IMAGE"
+    assert_not_contains "$(calls)" "docker compose"
 }
 
 test_stops_on_an_invalid_caddyfile() {
@@ -232,7 +247,7 @@ test_deploys_the_same_commit_again() {
     deploy "$C2"
     assert_eq "$status" 0 "second run"
     assert_eq "$(server_head)" "$C2" "server checkout"
-    assert_eq "$(env_value BACKEND_IMAGE)" "ghcr.io/example/hourforge-backend:$C2" "BACKEND_IMAGE"
+    assert_eq "$(env_value BACKEND_IMAGE)" "ghcr.io/example/hourforge-backend@sha256:${C2}000000000000000000000000" "BACKEND_IMAGE"
     assert_eq "$(grep -c '^BACKEND_IMAGE=' "$HOURFORGE_ROOT/deploy/.env")" 1 "one BACKEND_IMAGE line"
 }
 

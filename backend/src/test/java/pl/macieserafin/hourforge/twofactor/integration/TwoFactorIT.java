@@ -180,6 +180,8 @@ class TwoFactorIT extends ApiIntegrationTestSupport {
         var again = new BrowserSession(mvc);
         again.login(EMAIL, PASSWORD).andExpect(status().isAccepted());
         answer(again, codeAt(1)).andExpect(status().isTooManyRequests());
+        // Only somebody who knew the password gets this far: the owner is told.
+        assertThat(mail.last().subject()).isEqualTo("Nieudane próby logowania na Twoje konto HourForge");
         entityManager.flush();
         assertThat(jdbc.queryForObject("select count(*) from login_events where user_id = ? and outcome = 'FAILED'", Integer.class, user.getId()))
                 .isEqualTo(5);

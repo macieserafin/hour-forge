@@ -81,7 +81,8 @@ people:
 | `BACKEND_MEMORY`, `POSTGRES_MEMORY` … | `.env` | Container limits; defaults fit a 4 GB server. |
 | `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD`, `MAIL_STARTTLS`, `MAIL_FROM` | `backend.env` | Required. Port 587 with `MAIL_STARTTLS=true`; steps and DNS records in [e-mail deliverability](email-deliverability.md#smtp-settings). |
 | `TWO_FACTOR_ENCRYPTION_KEY`, `TWO_FACTOR_ENCRYPTION_KEY_VERSION` | `backend.env` | Without a key, two-step sign-in cannot be turned on. |
-| `OPERATOR_EMAILS` | `backend.env` | Comma-separated confirmed addresses allowed into `/operator`. |
+| `BACKUP_DB_USERNAME`, `BACKUP_DB_PASSWORD` | `.env` | Separate read-only database account used by scheduled backups. Set a distinct password before upgrading an existing installation. |
+| `OPERATOR_EMAILS` | `backend.env` | Comma-separated confirmed addresses eligible for `/operator`. Operators must enroll an authenticator and verify with a fresh code to open the panel. |
 | `JIRA_INTEGRATION_ENABLED`, `JIRA_*` | `backend.env` | Optional, off by default. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | `backend.env` | Optional sign-in with Google, off while the ID is empty. |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | `backend.env` | Optional bot check on registration, off while either is empty. |

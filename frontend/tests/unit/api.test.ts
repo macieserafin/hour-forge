@@ -1,5 +1,6 @@
 import { it, expect, vi } from 'vitest'
 import {
+  confirmEmail,
   ApiError,
   getUser,
   getTeams,
@@ -189,4 +190,23 @@ it('tells every request about an ended session, and the rate limit in the interf
   } finally {
     document.documentElement.lang = 'pl'
   }
+})
+
+it('confirms an address only with the password and tells a wrong password from a dead link', async () => {
+  const fetcher = mockApi({ 'POST /api/auth/email-verification/confirm': () => json({ email: 'person@example.test' }) })
+  await expect(confirmEmail({ token: 'link', password: 'Secret-2026' })).resolves.toBe('person@example.test')
+  expect(JSON.parse(fetcher.mock.calls[1]![1]!.body as string)).toEqual({ token: 'link', password: 'Secret-2026' })
+
+  mockApi({ 'POST /api/auth/email-verification/confirm': () => json({ code: 'WRONG_PASSWORD' }, 400) })
+  await expect(confirmEmail({ token: 'link', password: 'wrong' })).rejects.toMatchObject({
+    status: 400,
+    code: 'WRONG_PASSWORD',
+    message: 'Nieprawidłowe hasło do tego konta.',
+  })
+  mockApi({ 'POST /api/auth/email-verification/confirm': () => json({ status: 400 }, 400) })
+  await expect(confirmEmail({ token: 'dead', password: 'Secret-2026' })).rejects.toMatchObject({
+    status: 400,
+    code: undefined,
+    message: 'Link jest nieprawidłowy albo wygasł. Poproś o nowy link.',
+  })
 })

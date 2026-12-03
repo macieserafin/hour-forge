@@ -41,15 +41,21 @@ public class EmailTokenService {
     /** Marks the token used and returns it, or rejects unknown, used, expired and wrong-purpose tokens alike. */
     @Transactional
     public EmailToken redeem(String raw, EmailTokenPurpose purpose) {
+        var token = check(raw, purpose);
+        token.markUsed(clock.instant());
+        tokens.flush();
+        return token;
+    }
+
+    /** As {@link #redeem}, but leaves the token unused: for a link that still needs something else to be right. */
+    @Transactional
+    public EmailToken check(String raw, EmailTokenPurpose purpose) {
         if (raw == null || raw.isBlank() || raw.length() > 128) throw invalid();
         var token = tokens.findByTokenHash(Tokens.sha256(raw.strip())).orElseThrow(EmailTokenService::invalid);
-        var now = clock.instant();
-        if (token.getPurpose() != purpose || token.getUsedAt() != null || !token.getExpiresAt().isAfter(now)) {
+        if (token.getPurpose() != purpose || token.getUsedAt() != null || !token.getExpiresAt().isAfter(clock.instant())) {
             throw invalid();
         }
         if (purpose.boundToCredentials() && !issuedForCurrentCredentials(token)) throw invalid();
-        token.markUsed(now);
-        tokens.flush();
         return token;
     }
 

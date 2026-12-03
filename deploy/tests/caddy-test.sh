@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Tests what deploy/Caddyfile tells search engines, with a domain other than hourforge.pl, once with
 # HOURFORGE_SEARCH_INDEXING off (the default) and once on. Use the built frontend image with bash, curl, Docker and Node:
-#   bash deploy/tests/caddy-test.sh hourforge-frontend:ci
+#   bash deploy/tests/caddy-test.sh hourforge-frontend:ci hourforge-caddy:ci
 set -uo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 mount_root=$(cd "$repo" && (pwd -W 2> /dev/null || pwd))
-caddy_image=$(grep -oE 'caddy:[^ ]+@sha256:[0-9a-f]+' "$repo/deploy/compose.yaml" | head -n 1)
+caddy_image=${2:-hourforge-caddy:local}
 domain=czas.firma.internal
 frontend_image=${1:?Pass the tag of the built frontend image}
 run=hourforge-caddy-test-$$

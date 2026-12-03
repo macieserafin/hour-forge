@@ -5,8 +5,8 @@ FROM postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f
 # The digest fixes the base; system packages are brought up to date at every build so known fixes are not left out.
 # gosu belongs to the PostgreSQL entrypoint, which this image never runs (it starts as uid 70 directly).
 RUN apk upgrade --no-cache && apk add --no-cache restic && rm -f /usr/local/bin/gosu
-COPY backup.sh restore.sh restore-test.sh /usr/local/bin/
-RUN chmod 0755 /usr/local/bin/backup.sh /usr/local/bin/restore.sh /usr/local/bin/restore-test.sh
+COPY --chmod=0755 backup.sh restore.sh restore-test.sh restore-database.sh /usr/local/bin/
+COPY restore-security.sql /usr/local/share/hourforge/
 # Mount points owned by the service user: a new named volume takes over this owner.
 RUN mkdir -p /repository /scratch /status && chown 70:70 /repository /scratch /status
 # The image's "postgres" user (uid 70): initdb for the restore test refuses to run as root.

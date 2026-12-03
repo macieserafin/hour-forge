@@ -28,20 +28,24 @@ The script takes only a 40-character SHA of a commit on `main`, and refuses to r
 files of the repository on the server were changed by hand. It also compares the migrations of the commit with those of
 the deployed one (`/var/lib/hourforge-deploy/deployed-sha`) and, before it changes anything, refuses a commit that
 [adds an irreversible migration](#migrations-that-cannot-be-undone) unless you add `--allow-irreversible`, and refuses
-for good a commit that changes or removes a migration that is already deployed. It then:
+for good a commit that changes or removes a migration that is already deployed. Install Docker Buildx, `jq` and
+the GitHub CLI on the deployment host, and configure read access to build attestations for the account running the
+script. Before upgrading an existing deployment, add a distinct `BACKUP_DB_PASSWORD` to `deploy/.env`.
 
-1. **Backs up** the database (`docker compose run --rm backup once`) and prints the snapshot ID. If the backup fails,
+The script then:
+
+1. **Verifies provenance** for the backend, frontend, backup, Caddy and PostgreSQL images. The commit SHA tag locates
+   the manifest. The attestation must match its digest, the requested commit on `main` and this repository's CI workflow.
+2. **Backs up** the database (`docker compose run --rm backup once`) and prints the snapshot ID. If the backup fails,
    nothing changes.
-2. **Switches the repository files** (`compose.yaml`, `Caddyfile`, monitoring) to the commit and checks the `Caddyfile`
-   with `caddy validate`.
-3. **Sets the image tags** `BACKEND_IMAGE`, `FRONTEND_IMAGE` and `BACKUP_IMAGE` in `.env` to the commit. No other line of
-   `.env` changes, and the file is never printed.
-4. **Pulls and starts**: `docker compose pull` and `docker compose up -d`, with the monitoring profile when it runs.
-   Compose runs `migrate` before it replaces the API. Caddy and Prometheus are recreated when their files changed.
+3. **Switches the repository files** (`compose.yaml`, `Caddyfile`, monitoring) to the commit and sets
+   `BACKEND_IMAGE`, `FRONTEND_IMAGE`, `BACKUP_IMAGE`, `CADDY_IMAGE` and `POSTGRES_IMAGE` to the verified digest references.
+4. **Pulls and starts**: `docker compose pull` and `docker compose up -d --no-build`, with the monitoring profile when it runs.
+   The pulled Caddy image validates its configuration before startup. Compose runs `migrate` before it replaces the API.
 5. **Checks** for up to 5 minutes (`DEPLOY_HEALTH_TIMEOUT`, in seconds) that every service is healthy, the backend,
-   frontend and backup run the new images, and `https://<domain>/` and `/api/config` answer.
+   frontend, backup, Caddy and PostgreSQL run the verified images, and `https://<domain>/` and `/api/config` answer.
 
-If a step after the backup fails, the script puts back the previous files and image tags, starts the previous version
+If a step after the backup fails, the script puts back the previous files and image references, starts the previous version
 and exits with an error. It does not restore the database: it prints the snapshot from step 1 for
 [rollback](rollback.md). After a success it writes the commit to `/var/lib/hourforge-deploy/deployed-sha`, adds a line
 to `history.log` in the same directory and prints the previous commit, which is the one to deploy to go back.
@@ -53,7 +57,7 @@ use fake `docker` and `curl` commands.
 
 The server can deploy by itself: a systemd timer runs `deploy/auto-deploy.sh` every two and a half minutes. It fetches
 `main` and, when its newest commit is new, asks the public GitHub API (no token) whether the `CI` run of that push
-passed and checks that the three images of the commit are in GHCR. Then it runs `deploy.sh` with that commit. GitHub
+passed and checks that the five images of the commit are in GHCR. Then it runs `deploy.sh` with that commit. GitHub
 never connects to the server, so no key, port or secret of the server is on GitHub.
 
 - Only the newest commit of `main` is deployed; commits merged in between may be skipped.
@@ -72,7 +76,13 @@ never connects to the server, so no key, port or secret of the server is on GitH
 - From the moment it is switched on, **merging a pull request into `main` deploys it to production**. The checks in CI,
   the migration check above and reading the diff before merging are the only gates.
 
-Install it once (as root, repository in `/opt/hourforge`):
+Install it as root with a root-owned checkout at `/opt/hourforge`. Keep the checkout and its configuration writable
+only by root. The unit checks ownership and permissions before running scripts with access to the Docker daemon.
+When moving an existing installation to provenance checks, pause the timer. After CI has published and attested the
+release, extract `deploy.sh` and `migration-gate.sh` from that commit on `main` to a root-owned temporary directory.
+Run that copy of `deploy.sh` with `HOURFORGE_ROOT=/opt/hourforge` and the release SHA. The old checkout and its running
+images remain available for automatic rollback during this first deployment. Install the updated systemd unit and
+reload systemd before enabling the timer again.
 
 ```bash
 sudo install -m 644 /opt/hourforge/deploy/systemd/hourforge-auto-deploy.service \
@@ -106,20 +116,20 @@ Run in `deploy/`:
    docker compose run --rm backup once
    ```
 
-3. **Get the new images**: set `BACKEND_IMAGE`, `FRONTEND_IMAGE` and `BACKUP_IMAGE` in `.env` to the new tag (the commit
-   SHA published by CI), switch the repository files to the same commit (`git checkout <sha>`), then
-   `docker compose pull`. Building on the server instead: `git pull` and `docker compose build`.
+3. **Get the new images**: resolve the published SHA tags to digests. Verify their attestations against the release
+   SHA, `refs/heads/main`, and `.github/workflows/ci.yml` as in the deployment script. Set the five image variables to
+   those digest references, check out the matching commit and run `docker compose pull`.
 4. **Migrate and restart**:
 
    ```bash
-   docker compose up -d
+   docker compose up -d --no-build
    ```
 
    Compose runs `migrate` (with the migration account) before it replaces the API. If a migration fails, PostgreSQL
    rolls it back, Compose stops before touching the running API (the old version keeps working on the old schema) and
    `docker compose logs migrate` says why. A changed `Caddyfile` needs `docker compose up -d --force-recreate caddy`.
 5. **Check**: `docker compose ps` shows every service healthy; sign in; the `X-Request-Id` of a request can be found in
-   `docker compose logs backend`. Note the previous image tag for a rollback.
+   `docker compose logs backend`. Record the previous image digest references for a rollback.
 
 ## Migrations that keep a rollback possible
 

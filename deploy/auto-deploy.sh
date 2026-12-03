@@ -54,7 +54,7 @@ ci_result() {
 
 images_published() {
     local name
-    for name in backend frontend backup; do
+    for name in backend frontend backup caddy postgres; do
         docker manifest inspect "$registry/hourforge-$name:$1" > /dev/null 2>&1 || return 1
     done
 }

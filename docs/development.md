@@ -100,7 +100,8 @@ waiting, run `delete from outgoing_emails where status = 'PENDING'` the same way
 **Test the flows** with an address from `MAIL_ALLOWED_RECIPIENTS`:
 
 1. Register at <http://localhost:5173/register>. The message "Potwierdź adres e-mail w HourForge" arrives within a few
-   seconds. Its link opens `http://localhost:5173/verify-email/…` and confirms the account.
+   seconds. Open its link to `http://localhost:5173/verify-email/…` and enter the password you chose at registration.
+   HourForge confirms the address and signs you in. If automatic sign-in fails, the page links to sign-in.
 2. Sign out, choose "Nie pamiętasz hasła?" (<http://localhost:5173/forgot-password>) and enter the same address. The message "Reset hasła w HourForge" links to
    `http://localhost:5173/reset-password/…`. Set a new password and sign in with it. The same link does not work twice.
 3. In the received message, "Show original" (Gmail) or the headers should show `SPF: PASS`, `DKIM: PASS` and

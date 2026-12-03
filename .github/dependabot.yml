@@ -20,7 +20,7 @@ updates:
       npm-minor-and-patch:
         update-types: [minor, patch]
   - package-ecosystem: docker
-    directories: [/backend, /frontend, /deploy/backup]
+    directories: [/backend, /frontend, /deploy/backup, /deploy/caddy, /deploy/postgres]
     schedule: {interval: weekly}
     open-pull-requests-limit: 5
     groups:

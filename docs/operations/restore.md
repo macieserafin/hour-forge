@@ -33,18 +33,27 @@ with `PASS` or an explanation.
 
 ## Restore into the live database
 
-This replaces the current data with the snapshot.
+Keep the backend stopped while restoring and reviewing access. The restore invalidates sessions, pending sign-ins,
+email links and trusted devices, revokes outstanding team invitations and drops queued mail in the same transaction
+as the import. Reconcile password resets, blocked accounts, changes to team roles and revoked integration grants
+made after the snapshot before reopening the service.
 
 ```bash
-docker compose stop backend
+docker compose stop backend backup
 docker compose run --rm --entrypoint restic backup snapshots         # choose a snapshot, or use "latest"
-docker compose run --rm --entrypoint restore.sh backup <snapshot-id>
+docker compose run --rm --no-deps restore <snapshot-id>
+docker compose run --rm --no-deps postgres-init                      # refresh grants, including for the backup reader
+# Before reopening, review account and team access against changes after the snapshot.
 docker compose up -d
 ```
+
+The automated backup uses a database role with SELECT privileges. The `restore` service uses the migration
+account and starts only when explicitly selected. Allow space in the restore container's `/tmp` for both
+the dump and the generated SQL.
 
 ## On a new server
 
 1. Install Docker, copy `deploy/` with the same `.env` and `backend.env` (the same keys and `BACKUP_PASSWORD`).
 2. `docker compose up -d postgres postgres-init` to create an empty database and its accounts.
-3. Restore as above (`restore.sh`), then `docker compose up -d`.
+3. Follow the restore procedure above, including the access review, then start the stack.
 4. Point DNS at the new server; Caddy gets a new certificate on the first request.

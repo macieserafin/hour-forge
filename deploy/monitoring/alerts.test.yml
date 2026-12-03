@@ -5,6 +5,35 @@ evaluation_interval: 1m
 tests:
   - interval: 1m
     input_series:
+      - series: 'hourforge_security_events_total{job="backend", event="sign-in.failed"}'
+        values: '0+8x12'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: SignInFailuresElevated
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: SignInFailuresElevated
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: More than 50 sign-in failures in 10 minutes.
+              description: Check backend security events and the reverse-proxy log for unusual sign-in activity.
+
+  - interval: 1m
+    input_series:
+      - series: 'hourforge_security_events_total{job="backend", event="operator.team-deleted"}'
+        values: '0 0 1'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: SensitiveOperatorAction
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: An operator removed an account, team or second factor.
+              description: Check the actor, affected object and request ID in the backend security log.
+
+  - interval: 1m
+    input_series:
       - series: 'up{job="backend"}'
         values: '1 1 0 0 0 0'
     alert_rule_test:

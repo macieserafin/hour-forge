@@ -25,10 +25,22 @@ if [ "$MIGRATION_DB_USERNAME" = "$DB_USERNAME" ]; then
     exit 1
 fi
 
+if [ -n "${BACKUP_DB_USERNAME:-}" ] &&
+   { [ "$BACKUP_DB_USERNAME" = "$DB_USERNAME" ] || [ "$BACKUP_DB_USERNAME" = "$MIGRATION_DB_USERNAME" ] ||
+     [ "$BACKUP_DB_USERNAME" = "$POSTGRES_USER" ]; }; then
+    echo "BACKUP_DB_USERNAME must identify a separate read-only account" >&2
+    exit 1
+fi
+if [ -n "${BACKUP_DB_USERNAME:-}" ]; then
+    : "${BACKUP_DB_PASSWORD:?Set a password for the backup reader}"
+fi
+
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
     --set=app_user="$DB_USERNAME" --set=app_password="$DB_PASSWORD" \
     --set=migration_user="$MIGRATION_DB_USERNAME" --set=migration_password="$MIGRATION_DB_PASSWORD" \
+    --set=backup_user="${BACKUP_DB_USERNAME:-}" --set=backup_password="${BACKUP_DB_PASSWORD:-}" \
     --set=db_name="$POSTGRES_DB" <<'SQL'
+BEGIN;
 SELECT format('CREATE ROLE %I LOGIN', name)
 FROM (VALUES (:'app_user'), (:'migration_user')) AS wanted(name)
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = name)
@@ -53,4 +65,24 @@ ALTER DEFAULT PRIVILEGES FOR ROLE :"migration_user" IN SCHEMA public
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO :"app_user";
 ALTER DEFAULT PRIVILEGES FOR ROLE :"migration_user" IN SCHEMA public
     GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO :"app_user";
+
+SELECT :'backup_user' <> '' AS provision_backup \gset
+\if :provision_backup
+SELECT format('CREATE ROLE %I LOGIN', :'backup_user')
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'backup_user')
+\gexec
+ALTER ROLE :"backup_user" WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD :'backup_password';
+GRANT CONNECT ON DATABASE :"db_name" TO :"backup_user";
+REVOKE ALL ON SCHEMA public FROM :"backup_user";
+GRANT USAGE ON SCHEMA public TO :"backup_user";
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM :"backup_user";
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM :"backup_user";
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO :"backup_user";
+GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO :"backup_user";
+ALTER DEFAULT PRIVILEGES FOR ROLE :"migration_user" IN SCHEMA public
+    GRANT SELECT ON TABLES TO :"backup_user";
+ALTER DEFAULT PRIVILEGES FOR ROLE :"migration_user" IN SCHEMA public
+    GRANT SELECT ON SEQUENCES TO :"backup_user";
+\endif
+COMMIT;
 SQL

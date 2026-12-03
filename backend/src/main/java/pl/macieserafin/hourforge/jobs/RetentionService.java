@@ -9,13 +9,14 @@ import pl.macieserafin.hourforge.identity.UserIdentityRepository;
 import pl.macieserafin.hourforge.invitation.TeamInviteRepository;
 import pl.macieserafin.hourforge.jira.OAuthStateRepository;
 import pl.macieserafin.hourforge.session.LoginEventRepository;
+import pl.macieserafin.hourforge.session.KnownDeviceRepository;
 import pl.macieserafin.hourforge.timeentry.CopyDayOperationRepository;
 import pl.macieserafin.hourforge.user.UserRepository;
 
 /** Removes data that has outlived its purpose: unconfirmed accounts, spent one-time tokens, stale invitations and old sign-ins. */
 @Service
 public class RetentionService {
-    public record Purged(int accounts, int tokens, int oauthStates, int invitations, int logins) {
+    public record Purged(int accounts, int tokens, int oauthStates, int invitations, int logins, int devices) {
     }
 
     private final JobsProperties properties;
@@ -27,11 +28,12 @@ public class RetentionService {
     private final LoginEventRepository logins;
     private final CopyDayOperationRepository copyDayRequests;
     private final UserIdentityRepository identities;
+    private final KnownDeviceRepository devices;
 
     public RetentionService(JobsProperties properties, UserRepository users, UserCredentialRepository credentials,
                             EmailTokenRepository tokens, OAuthStateRepository oauthStates, TeamInviteRepository invitations,
                             LoginEventRepository logins, CopyDayOperationRepository copyDayRequests,
-                            UserIdentityRepository identities) {
+                            UserIdentityRepository identities, KnownDeviceRepository devices) {
         this.identities = identities;
         this.copyDayRequests = copyDayRequests;
         this.properties = properties;
@@ -41,6 +43,7 @@ public class RetentionService {
         this.oauthStates = oauthStates;
         this.invitations = invitations;
         this.logins = logins;
+        this.devices = devices;
     }
 
     @Transactional
@@ -62,6 +65,6 @@ public class RetentionService {
         copyDayRequests.deleteOlderThan(now.minus(properties.spentTokenAge()));
         int stale = invitations.deleteStale(now.minus(properties.staleInvitationAge()));
         int oldLogins = logins.deleteOlderThan(now.minus(properties.loginHistoryAge()));
-        return new Purged(accounts, spent, states, stale, oldLogins);
+        return new Purged(accounts, spent, states, stale, oldLogins, devices.deleteExpired(now));
     }
 }

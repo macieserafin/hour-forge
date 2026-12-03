@@ -40,8 +40,8 @@ public class ScheduledJobs {
             int failedMail = outbox.purgeFailed(clock.instant());
             if (failedMail > 0) log.info("Retention job removed {} e-mails that could not be sent", failedMail);
             var purged = retention.purge(clock.instant());
-            log.info("Retention job removed {} accounts, {} tokens, {} OAuth states, {} invitations, {} sign-ins",
-                    purged.accounts(), purged.tokens(), purged.oauthStates(), purged.invitations(), purged.logins());
+            log.info("Retention job removed {} accounts, {} tokens, {} OAuth states, {} invitations, {} sign-ins, {} known devices",
+                    purged.accounts(), purged.tokens(), purged.oauthStates(), purged.invitations(), purged.logins(), purged.devices());
         } catch (RuntimeException exception) {
             log.error("Retention job failed", exception);
         }

@@ -461,13 +461,31 @@ async function publicPost(path: string, body: unknown, messages: Messages, fallb
   await respond(path, { method: 'POST', body, messages: { 403: formExpired, ...messages }, fallback })
 }
 
-export const confirmEmail = (token: string) =>
-  publicPost(
-    '/api/auth/email-verification/confirm',
-    { token },
-    { 400: 'Link jest nieprawidłowy albo wygasł. Poproś o nowy link.' },
-    'Nie udało się potwierdzić adresu. Spróbuj ponownie.',
+/**
+ * Confirms the address with the link and the account's password, and returns the address to sign in with. Without the
+ * password, whoever set up an account for somebody else's address would get in once its owner clicked the link.
+ */
+export async function confirmEmail({ token, password }: { token: string; password: string }): Promise<string> {
+  const response = await send('/api/auth/email-verification/confirm', 'POST', { token, password })
+  if (response.ok) return ((await response.json()) as { email: string }).email
+  if (response.status === 400 && (await errorCode(response)) === 'WRONG_PASSWORD')
+    throw new ApiError(
+      400,
+      localizedError('Nieprawidłowe hasło do tego konta.', 'Incorrect password for this account.'),
+      'WRONG_PASSWORD',
+    )
+  throw failure(
+    response,
+    {
+      403: formExpired,
+      400: localizedError(
+        'Link jest nieprawidłowy albo wygasł. Poproś o nowy link.',
+        'The link is invalid or has expired. Ask for a new one.',
+      ),
+    },
+    localizedError('Nie udało się potwierdzić adresu. Spróbuj ponownie.', 'Could not confirm the address. Try again.'),
   )
+}
 
 export const requestPasswordReset = (email: string) =>
   publicPost(
@@ -1790,6 +1808,26 @@ function operatorRequest<T>(path: string, method: Method = 'GET', body?: unknown
 
 const pageQuery = (query: string, page: number) =>
   `?${new URLSearchParams({ ...(query.trim() ? { query: query.trim() } : {}), page: String(page) })}`
+
+export interface OperatorAccessStatus {
+  enrolled: boolean
+  validForSeconds: number
+}
+
+export const getOperatorAccess = (signal?: AbortSignal) =>
+  operatorRequest<OperatorAccessStatus>('/api/operator/access', 'GET', undefined, signal)
+export const verifyOperatorAccess = (code: string) =>
+  call<OperatorAccessStatus>('/api/operator/access', {
+    method: 'POST',
+    body: { code },
+    messages: {
+      400: localizedError(
+        'Kod jest nieprawidłowy lub już użyty. Poczekaj na następny kod z aplikacji.',
+        'The code is incorrect or has already been used. Wait for the next code from your authenticator.',
+      ),
+    },
+    fallback: localizedError('Nie udało się potwierdzić dostępu.', 'Could not verify access.'),
+  })
 
 export const getOperatorStats = (signal?: AbortSignal) =>
   operatorRequest<OperatorStats>('/api/operator/stats', 'GET', undefined, signal)

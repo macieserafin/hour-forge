@@ -6,12 +6,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.Session;
 import org.springframework.test.web.servlet.MockMvc;
 import pl.macieserafin.hourforge.auth.UserCredential;
 import pl.macieserafin.hourforge.auth.UserCredentialRepository;
+import pl.macieserafin.hourforge.session.KnownDevices;
 import pl.macieserafin.hourforge.support.ApiIntegrationTestSupport;
 import pl.macieserafin.hourforge.support.BrowserSession;
 import pl.macieserafin.hourforge.user.User;
@@ -41,6 +43,7 @@ class DeviceSessionsIT extends ApiIntegrationTestSupport {
     @Autowired PasswordEncoder encoder;
     @Autowired FindByIndexNameSessionRepository<? extends Session> sessions;
     @Autowired JdbcTemplate jdbc;
+    @Autowired KnownDevices knownDevices;
 
     private User user;
 
@@ -135,12 +138,18 @@ class DeviceSessionsIT extends ApiIntegrationTestSupport {
 
     @Test
     void signingOutEverywhereRemovesEveryStoredSession() throws Exception {
-        var laptop = signIn(FIREFOX_WINDOWS, "83.24.117.9", false);
+        var laptop = new BrowserSession(mvc);
+        var cookie = laptop.login(EMAIL, PASSWORD).andExpect(status().isNoContent())
+                .andReturn().getResponse().getCookie(KnownDevices.COOKIE_NAME);
+        var device = new MockHttpServletRequest();
+        device.setCookies(cookie);
+        assertThat(knownDevices.knownUser(device)).contains(user.getId());
         signIn(SAFARI_IPHONE, "83.24.117.10", false);
 
         laptop.send(post("/api/account/sign-out-everywhere")).andExpect(status().isNoContent());
 
         assertThat(sessions.findByPrincipalName(user.getId().toString())).isEmpty();
+        assertThat(knownDevices.knownUser(device)).isEmpty();
     }
 
     @Test

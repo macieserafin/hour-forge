@@ -97,6 +97,18 @@ class PictureIT extends ApiIntegrationTestSupport {
     }
 
     @Test
+    void picturesArePutAtMostTwentyTimesAnHourPerPerson() throws Exception {
+        var small = png(10, 10);
+        for (int i = 0; i < 10; i++) {
+            upload(ownerBrowser, "/api/account/avatar", small).andExpect(status().isNoContent());
+            upload(ownerBrowser, "/api/teams/" + team.getId() + "/logo", small).andExpect(status().isNoContent());
+        }
+        upload(ownerBrowser, "/api/account/avatar", small).andExpect(status().isTooManyRequests())
+                .andExpect(header().exists("Retry-After"));
+        upload(teammateBrowser, "/api/account/avatar", small).andExpect(status().isNoContent());
+    }
+
+    @Test
     void ownersAndAdminsSetTheTeamLogoWhichOnlyMembersSee() throws Exception {
         upload(teammateBrowser, "/api/teams/" + team.getId() + "/logo", png(300, 300)).andExpect(status().isForbidden());
         upload(strangerBrowser, "/api/teams/" + team.getId() + "/logo", png(300, 300)).andExpect(status().isNotFound());
